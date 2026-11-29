@@ -202,7 +202,13 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun authenticateWithGoogle(idToken: String, accountType: String, displayName: String?) {
+    fun authenticateWithGoogle(
+        idToken: String,
+        accountType: String,
+        displayName: String?,
+        elderContactToLink: String = "",
+        caretakerRelationship: String = "Family",
+    ) {
         viewModelScope.launch {
             _uiState.value = AuthUiState(isLoading = true)
             try {
@@ -223,9 +229,24 @@ class AuthViewModel @Inject constructor(
                     preferredLanguage = res.user.preferredLanguage,
                     setupCompleted = res.user.setupCompleted || res.user.accountType != "elder",
                 )
-                // For caretakers: resolve the linked elder and update activeElderId
+                // For caretakers: link entered elder if provided, otherwise resolve existing linked elder
                 if (res.user.accountType == "caretaker") {
-                    resolveLinkedElder()
+                    val elderContact = normalizeIdentifierInput(elderContactToLink)
+                    if (elderContact.isNotBlank()) {
+                        runCatching {
+                            val linked = apiService.linkElder(
+                                LinkElderRequest(
+                                    elderContact = elderContact,
+                                    relationship = caretakerRelationship.trim().ifBlank { "Family" },
+                                )
+                            )
+                            sessionStore.updateActiveElderId(linked.elderUserId)
+                        }.onFailure {
+                            resolveLinkedElder()
+                        }
+                    } else {
+                        resolveLinkedElder()
+                    }
                 }
                 _uiState.value = AuthUiState()
             } catch (e: Exception) {
@@ -404,7 +425,62 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                    }
 
+                    // One-tap Google Sign-In / Sign-Up BEFORE manual form
+                    OutlinedButton(
+                        onClick = {
+                            if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+                                viewModel.setError("Google Sign-In is not configured. Set GOOGLE_WEB_CLIENT_ID.")
+                                return@OutlinedButton
+                            }
+                            scope.launch {
+                                val token = requestGoogleIdToken(context, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                if (token.isSuccess) {
+                                    viewModel.authenticateWithGoogle(
+                                        idToken = token.getOrThrow(),
+                                        accountType = if (isRegisterMode) accountType else "elder",
+                                        displayName = if (isRegisterMode) displayName else null,
+                                        elderContactToLink = elderContactToLink,
+                                        caretakerRelationship = caretakerRelationship,
+                                    )
+                                } else {
+                                    viewModel.setError(
+                                        token.exceptionOrNull()?.message ?: "Google Sign-In was cancelled."
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !state.isLoading,
+                        shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(SaathiMetrics.MinTouchTarget),
+                    ) {
+                        Text(
+                            when {
+                                !isRegisterMode -> "Continue with Google"
+                                accountType == "caretaker" -> "Sign Up as Caretaker with Google"
+                                else -> "Sign Up as Elder with Google"
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            if (isRegisterMode) "or register with phone / email" else "or sign in with phone / email",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+
+                    if (isRegisterMode) {
                         OutlinedTextField(
                             value = displayName,
                             onValueChange = { displayName = it },
@@ -577,47 +653,6 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
-                    }
-
-                    // Divider
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                        Text("or", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
-                                viewModel.setError("Google Sign-In is not configured. Set GOOGLE_WEB_CLIENT_ID.")
-                                return@OutlinedButton
-                            }
-                            scope.launch {
-                                val token = requestGoogleIdToken(context, BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                                if (token.isSuccess) {
-                                    viewModel.authenticateWithGoogle(
-                                        idToken = token.getOrThrow(),
-                                        accountType = if (isRegisterMode) accountType else "elder",
-                                        displayName = if (isRegisterMode) displayName else null,
-                                    )
-                                } else {
-                                    viewModel.setError(
-                                        token.exceptionOrNull()?.message ?: "Google Sign-In was cancelled."
-                                    )
-                                }
-                            }
-                        },
-                        enabled = !state.isLoading,
-                        shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(SaathiMetrics.MinTouchTarget),
-                    ) {
-                        Text(if (isRegisterMode) "Sign Up with Google" else "Continue with Google")
                     }
 
                     TextButton(
