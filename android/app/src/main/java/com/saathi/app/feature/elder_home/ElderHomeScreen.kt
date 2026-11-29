@@ -57,6 +57,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,7 +69,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.saathi.app.core.database.CachedCareContactEntity
@@ -559,6 +563,17 @@ fun ElderHomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshFromServer()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var showAddReminder by remember { mutableStateOf(false) }
     var editingReminder by remember { mutableStateOf<HealthReminderDto?>(null) }
     var isSavingReminder by remember { mutableStateOf(false) }
@@ -1114,12 +1129,12 @@ fun ElderHomeScreen(
                 }
             }
 
-            if (state.routines.isNotEmpty()) {
+            val pendingRoutines = state.routines.filter { it.id !in state.completedRoutineIds }
+            if (pendingRoutines.isNotEmpty()) {
                 item {
                     Text("Daily Routines", style = MaterialTheme.typography.titleLarge)
                 }
-                items(state.routines, key = { it.id }) { routine ->
-                    val isDone = routine.id in state.completedRoutineIds
+                items(pendingRoutines, key = { it.id }) { routine ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1140,22 +1155,14 @@ fun ElderHomeScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (isDone) {
-                                Text(
-                                    "✓ Done",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary,
+                            OutlinedButton(onClick = { viewModel.completeRoutine(routine.id) }) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                            } else {
-                                OutlinedButton(onClick = { viewModel.completeRoutine(routine.id) }) {
-                                    Icon(
-                                        Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Done")
-                                }
+                                Spacer(Modifier.width(4.dp))
+                                Text("Done")
                             }
                         }
                     }
