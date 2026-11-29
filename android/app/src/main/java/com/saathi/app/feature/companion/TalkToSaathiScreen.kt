@@ -577,7 +577,8 @@ fun TalkToSaathiScreen(
                     .orEmpty()
                 if (partial.isBlank()) return
                 if (isTtsSpeaking) {
-                    if (partial.length >= 5 && !isLikelyEchoOfSaathi(partial, state.lastSpokenText)) {
+                    val wordCount = partial.split(Regex("\\s+")).count { it.isNotBlank() }
+                    if (wordCount >= 2 && !isLikelyEchoOfSaathi(partial, state.lastSpokenText)) {
                         runCatching { ttsRef.value?.stop() }
                         isTtsSpeaking = false
                         livePartialText = partial
@@ -1030,15 +1031,55 @@ fun TalkToSaathiScreen(
     }
 }
 
+private fun normalizePhonetic(input: String): String {
+    val devanagariMap = mapOf(
+        'अ' to "a", 'आ' to "a", 'इ' to "i", 'ई' to "i", 'उ' to "u", 'ऊ' to "u",
+        'ए' to "e", 'ऐ' to "ai", 'ओ' to "o", 'औ' to "au", 'ऋ' to "ri",
+        'ा' to "a", 'ि' to "i", 'ी' to "i", 'ु' to "u", 'ू' to "u",
+        'े' to "e", 'ै' to "ai", 'ो' to "o", 'ौ' to "au", 'ं' to "n", 'ँ' to "n", 'ः' to "h",
+        'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh",
+        'च' to "ch", 'छ' to "chh", 'ज' to "j", 'झ' to "jh",
+        'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n",
+        'त' to "t", 'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n",
+        'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m",
+        'य' to "y", 'र' to "r", 'ल' to "l", 'व' to "v",
+        'श' to "sh", 'ष' to "sh", 'स' to "s", 'ह' to "h",
+        'ड़' to "d", 'ढ़' to "dh", 'ज़' to "z", 'फ़' to "f", 'क़' to "k", 'ख़' to "kh", 'ग़' to "g",
+        '्' to "",
+    )
+    val sb = StringBuilder(input.length)
+    for (ch in input.lowercase(Locale.ROOT)) {
+        val mapped = devanagariMap[ch]
+        if (mapped != null) {
+            sb.append(mapped)
+        } else if (ch.isLetterOrDigit() || ch.isWhitespace()) {
+            sb.append(ch)
+        } else {
+            sb.append(' ')
+        }
+    }
+    return sb.toString()
+        .replace("aa", "a")
+        .replace("ee", "i")
+        .replace("oo", "u")
+        .replace("sh", "s")
+        .replace("w", "v")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+}
+
 private fun isLikelyEchoOfSaathi(spoken: String, saathiText: String?): Boolean {
     if (saathiText.isNullOrBlank()) return false
-    val normSpoken = spoken.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").trim()
-    val normSaathi = saathiText.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").trim()
+    val normSpoken = normalizePhonetic(spoken)
+    val normSaathi = normalizePhonetic(saathiText)
     if (normSpoken.isBlank() || normSaathi.isBlank()) return false
     if (normSaathi.contains(normSpoken)) return true
-    val spokenWords = normSpoken.split(Regex("\\s+")).filter { it.length > 1 }
+    val spokenWords = normSpoken.split(" ").filter { it.length > 1 }
     if (spokenWords.isEmpty()) return true
-    val saathiWords = normSaathi.split(Regex("\\s+")).toSet()
-    val overlap = spokenWords.count { it in saathiWords }
-    return overlap * 10 >= spokenWords.size * 7
+    val saathiWords = normSaathi.split(" ").toSet()
+    val overlap = spokenWords.count { sw ->
+        sw in saathiWords || saathiWords.any { it.startsWith(sw) || sw.startsWith(it) }
+    }
+    // If >= 40% of spoken words match what Saathi is saying, treat it as speaker echo
+    return overlap * 10 >= spokenWords.size * 4
 }
