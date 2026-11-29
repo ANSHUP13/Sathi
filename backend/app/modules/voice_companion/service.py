@@ -18,6 +18,9 @@ from app.infrastructure.database.models import (
     CallStatus,
     CallType,
     ConsentType,
+    Notification,
+    NotificationChannel,
+    NotificationStatus,
     UserProfile,
     VoiceCall,
     VoiceCallEvent,
@@ -235,6 +238,24 @@ async def trigger_immediate_call(
         event_type="ScheduledCallDue",
         payload={"voice_call_id": str(call.id), "elder_user_id": str(access.elder_id)},
     )
+    if not access.is_elder_self:
+        db.add(
+            Notification(
+                user_id=access.elder_id,
+                elder_user_id=access.elder_id,
+                notification_type="ai_checkin_call",
+                channel=NotificationChannel.PUSH,
+                title="📞 Saathi Check-In Call",
+                body="Your family requested a Saathi check-in call with you.",
+                delivery_status=NotificationStatus.SENT,
+                sent_at=datetime.now(UTC),
+                payload_json={
+                    "voice_call_id": str(call.id),
+                    "elder_user_id": str(access.elder_id),
+                    "triggered_by_user_id": str(access.actor.user_id),
+                },
+            )
+        )
 
     response_model = _serialize_call(call)
     store_idempotency(
@@ -274,6 +295,24 @@ async def retry_call(
         event_type="ScheduledCallDue",
         payload={"voice_call_id": str(call.id), "elder_user_id": str(access.elder_id)},
     )
+    if not access.is_elder_self:
+        db.add(
+            Notification(
+                user_id=access.elder_id,
+                elder_user_id=access.elder_id,
+                notification_type="ai_checkin_call",
+                channel=NotificationChannel.PUSH,
+                title="📞 Saathi Check-In Call",
+                body="Your family requested a Saathi check-in call with you.",
+                delivery_status=NotificationStatus.SENT,
+                sent_at=datetime.now(UTC),
+                payload_json={
+                    "voice_call_id": str(call.id),
+                    "elder_user_id": str(access.elder_id),
+                    "triggered_by_user_id": str(access.actor.user_id),
+                },
+            )
+        )
     await db.commit()
     await db.refresh(call)
     return _serialize_call(call)

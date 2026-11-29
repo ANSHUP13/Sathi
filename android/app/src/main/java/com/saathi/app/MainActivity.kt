@@ -24,6 +24,7 @@ import com.saathi.app.core.datastore.SessionStore
 import com.saathi.app.core.datastore.UserSession
 import com.saathi.app.core.network.SaathiApiService
 import com.saathi.app.feature.auth.AuthScreen
+import com.saathi.app.feature.companion.CheckinCallScheduler
 import com.saathi.app.feature.companion.TalkToSaathiScreen
 import com.saathi.app.feature.conversations.PastConversationsScreen
 import com.saathi.app.feature.elder_home.ElderHomeScreen
@@ -94,6 +95,17 @@ class SessionViewModel @Inject constructor(
             } else {
                 SosAlertEscalationScheduler.clearAndCancel(context)
             }
+        }
+    }
+
+    suspend fun pollElderCheckinCalls(context: Context) {
+        runCatching {
+            val notifications = apiService.listNotifications(limit = 10).items
+            val pendingCheckin = notifications.firstOrNull {
+                it.notificationType == "ai_checkin_call" && it.acknowledgedAt == null
+            } ?: return@runCatching
+            runCatching { apiService.acknowledgeNotification(pendingCheckin.id) }
+            CheckinCallScheduler.showIncomingCheckinCall(context)
         }
     }
 }
@@ -178,6 +190,11 @@ fun SaathiRoot(
         if (!session.accessToken.isNullOrBlank() && session.accountType == "caretaker") {
             while (true) {
                 sessionViewModel.pollCaretakerSosAlerts(context)
+                delay(10_000L)
+            }
+        } else if (!session.accessToken.isNullOrBlank() && session.accountType == "elder") {
+            while (true) {
+                sessionViewModel.pollElderCheckinCalls(context)
                 delay(10_000L)
             }
         }

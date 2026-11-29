@@ -365,11 +365,16 @@ class FamilyHomeViewModel @Inject constructor(
                 apiService.triggerCall(elderId, "caretaker_call_${UUID.randomUUID()}")
             }.onSuccess { call ->
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = "Saathi check-in call scheduled for $elderName (status: ${call.status}).",
+                    statusMessage = "Saathi check-in call sent to $elderName's phone (status: ${call.status}).",
                 )
             }.onFailure { e ->
+                val detail = if (e is retrofit2.HttpException && e.code() == 403) {
+                    "$elderName hasn't enabled AI Voice Calls consent yet. Ask them to tap 'Talk to Saathi' once and allow AI Voice Calls."
+                } else {
+                    "Could not schedule call: ${e.message}"
+                }
                 _uiState.value = _uiState.value.copy(
-                    statusMessage = "Could not schedule call: ${e.message}",
+                    statusMessage = detail,
                 )
             }
         }
