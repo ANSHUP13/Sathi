@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +62,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.saathi.app.BuildConfig
 import com.saathi.app.core.datastore.SessionStore
 import com.saathi.app.core.network.GoogleAuthRequest
+import com.saathi.app.core.network.LinkElderRequest
 import com.saathi.app.core.network.LoginRequest
 import com.saathi.app.core.network.RegisterRequest
 import com.saathi.app.core.network.SaathiApiService
@@ -138,6 +142,9 @@ class AuthViewModel @Inject constructor(
         displayName: String,
         phoneOrEmail: String,
         password: String,
+        preferredLanguage: String = "hi-IN",
+        elderContactToLink: String = "",
+        caretakerRelationship: String = "Family",
     ) {
         if (displayName.isBlank() || phoneOrEmail.isBlank() || password.length < 8) {
             _uiState.value = AuthUiState(
@@ -156,6 +163,7 @@ class AuthViewModel @Inject constructor(
                     email = if (normalized.contains("@")) normalized else null,
                     password = password,
                     displayName = displayName.trim(),
+                    preferredLanguage = preferredLanguage,
                     deviceId = deviceId,
                 )
                 val res = apiService.register(req)
@@ -168,9 +176,24 @@ class AuthViewModel @Inject constructor(
                     preferredLanguage = res.user.preferredLanguage,
                     setupCompleted = res.user.setupCompleted || res.user.accountType != "elder",
                 )
-                // For caretakers: resolve the linked elder and update activeElderId
+                // For caretakers: link entered elder if provided, otherwise resolve existing linked elder
                 if (res.user.accountType == "caretaker") {
-                    resolveLinkedElder()
+                    val elderContact = normalizeIdentifierInput(elderContactToLink)
+                    if (elderContact.isNotBlank()) {
+                        runCatching {
+                            val linked = apiService.linkElder(
+                                LinkElderRequest(
+                                    elderContact = elderContact,
+                                    relationship = caretakerRelationship.trim().ifBlank { "Family" },
+                                )
+                            )
+                            sessionStore.updateActiveElderId(linked.elderUserId)
+                        }.onFailure {
+                            resolveLinkedElder()
+                        }
+                    } else {
+                        resolveLinkedElder()
+                    }
                 }
                 _uiState.value = AuthUiState()
             } catch (e: Exception) {
@@ -248,6 +271,7 @@ class AuthViewModel @Inject constructor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -259,6 +283,9 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
     var displayName by remember { mutableStateOf("") }
     var identifier by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var preferredLanguage by remember { mutableStateOf("hi-IN") }
+    var elderContactToLink by remember { mutableStateOf("") }
+    var caretakerRelationship by remember { mutableStateOf("Son") }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Gradient hero background
@@ -336,12 +363,20 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
                     Spacer(Modifier.height(4.dp))
 
                     Text(
-                        if (isRegisterMode) "Create your account" else "Welcome back 🙏",
+                        when {
+                            !isRegisterMode -> "Welcome back 🙏"
+                            accountType == "caretaker" -> "Family / Caretaker Sign Up"
+                            else -> "Elder Account Sign Up"
+                        },
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        if (isRegisterMode) "Join thousands of families using Saathi" else "Sign in to continue",
+                        when {
+                            !isRegisterMode -> "Sign in to continue"
+                            accountType == "caretaker" -> "Create your care account & optionally link your elder right away"
+                            else -> "Step 1 of 2: Basic details (next: health & emergency contact)"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -373,7 +408,11 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
                         OutlinedTextField(
                             value = displayName,
                             onValueChange = { displayName = it },
-                            label = { Text("Full Name") },
+                            label = {
+                                Text(
+                                    if (accountType == "caretaker") "Your Full Name *" else "Elder's Full Name *"
+                                )
+                            },
                             leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                             shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
                             modifier = Modifier.fillMaxWidth(),
@@ -384,7 +423,15 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
                     OutlinedTextField(
                         value = identifier,
                         onValueChange = { identifier = it },
-                        label = { Text("Phone or Email") },
+                        label = {
+                            Text(
+                                if (isRegisterMode && accountType == "caretaker") {
+                                    "Your Phone or Email *"
+                                } else {
+                                    "Phone or Email *"
+                                }
+                            )
+                        },
                         leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
                         supportingText = { Text("10-digit number (e.g. 9876543210) or email") },
                         shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
@@ -395,13 +442,82 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("Password") },
+                        label = { Text("Password *") },
                         leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                        supportingText = if (isRegisterMode) {
+                            { Text("Minimum 8 characters") }
+                        } else {
+                            null
+                        },
                         visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
+
+                    if (isRegisterMode && accountType == "elder") {
+                        Text(
+                            "Preferred Language for Saathi",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                "hi-IN" to "Hindi",
+                                "en-IN" to "English",
+                                "mr-IN" to "Marathi",
+                                "ta-IN" to "Tamil",
+                                "bn-IN" to "Bengali",
+                            ).forEach { (code, label) ->
+                                FilterChip(
+                                    selected = preferredLanguage == code,
+                                    onClick = { preferredLanguage = code },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                    } else if (isRegisterMode && accountType == "caretaker") {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    "🤝 Link Your Elder (Optional)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    "Your relationship to the elder",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("Son", "Daughter", "Spouse", "Grandchild", "Caregiver").forEach { rel ->
+                                        FilterChip(
+                                            selected = caretakerRelationship == rel,
+                                            onClick = { caretakerRelationship = rel },
+                                            label = { Text(rel) },
+                                        )
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = elderContactToLink,
+                                    onValueChange = { elderContactToLink = it },
+                                    label = { Text("Elder's Phone or Email (Optional)") },
+                                    leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
+                                    supportingText = { Text("If your elder already has an account, enter their phone/email to link now") },
+                                    shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                )
+                            }
+                        }
+                    }
 
                     state.errorMessage?.let { msg ->
                         Surface(
@@ -427,7 +543,15 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
                     Button(
                         onClick = {
                             if (isRegisterMode) {
-                                viewModel.registerBasic(accountType, displayName, identifier, password)
+                                viewModel.registerBasic(
+                                    accountType = accountType,
+                                    displayName = displayName,
+                                    phoneOrEmail = identifier,
+                                    password = password,
+                                    preferredLanguage = preferredLanguage,
+                                    elderContactToLink = elderContactToLink,
+                                    caretakerRelationship = caretakerRelationship,
+                                )
                             } else {
                                 viewModel.login(identifier, password)
                             }
