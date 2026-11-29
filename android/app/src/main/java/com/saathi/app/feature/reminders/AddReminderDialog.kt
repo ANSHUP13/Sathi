@@ -171,16 +171,16 @@ fun AddReminderDialog(
                 )
 
                 Text("Reminder Style", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = alertStyle == "call",
                         onClick = { alertStyle = "call" },
-                        label = { Text("Voice Call (Like Check-In)") },
+                        label = { Text("Voice Call (Check-In)", maxLines = 1) },
                     )
                     FilterChip(
                         selected = alertStyle == "alert",
                         onClick = { alertStyle = "alert" },
-                        label = { Text("Notification Alert") },
+                        label = { Text("Notification Alert", maxLines = 1) },
                     )
                 }
 
