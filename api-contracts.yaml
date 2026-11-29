@@ -1,0 +1,1971 @@
+openapi: 3.1.0
+info:
+  title: Saathi (साथी) Platform API
+  version: 1.0.0
+  description: >
+    REST/JSON API contract for Saathi — Elderly Care, Companionship & Family Connection Platform.
+    Shared elder resources are scoped under /elders/{elder_id}/... for uniform RBAC and consent enforcement.
+
+servers:
+  - url: https://api.saathi.care/api/v1
+    description: Production
+  - url: http://localhost:8000/api/v1
+    description: Local Development
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+  - name: Users & Consent
+  - name: Care Network & Contacts
+  - name: Voice & Conversations
+  - name: Wellness & Routines
+  - name: Health Management
+  - name: Family Engagement
+  - name: Emergency
+  - name: Notifications
+  - name: Subscriptions
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Register an elder or caretaker account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Account created with auth tokens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login with phone/email and password or OTP token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/google:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login or sign up with a verified Google OIDC ID token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleAuthRequest'
+      responses:
+        '200':
+          description: Authenticated (existing or newly created user)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Rotate refresh token and obtain fresh access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token, device_id]
+              properties:
+                refresh_token: { type: string }
+                device_id: { type: string }
+      responses:
+        '200':
+          description: Rotated token pair
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke current refresh token session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              properties:
+                device_id: { type: string }
+      responses:
+        '204':
+          description: Logged out
+
+  /users/me:
+    get:
+      tags: [Users & Consent]
+      summary: Get current authenticated user and profile
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+    patch:
+      tags: [Users & Consent]
+      summary: Update current user's profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserProfileRequest'
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+    delete:
+      tags: [Users & Consent]
+      summary: Request account and personal data deletion
+      responses:
+        '202':
+          description: Account deletion initiated
+
+  /users/me/preferences:
+    get:
+      tags: [Users & Consent]
+      summary: Get personal UI, language, and accessibility preferences
+      responses:
+        '200':
+          description: Preferences object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesPayload'
+    patch:
+      tags: [Users & Consent]
+      summary: Update personal preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesPayload'
+      responses:
+        '200':
+          description: Updated preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesPayload'
+
+  /elders/{elder_id}/consents:
+    get:
+      tags: [Users & Consent]
+      summary: List consent settings for an elder
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Consent list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ConsentItem'
+
+  /elders/{elder_id}/consents/{consent_type}:
+    put:
+      tags: [Users & Consent]
+      summary: Grant or revoke a specific consent (elder only)
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - name: consent_type
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ConsentType'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [granted, version]
+              properties:
+                granted: { type: boolean }
+                version: { type: string, example: "1.0" }
+      responses:
+        '200':
+          description: Consent updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentItem'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /elders/{elder_id}/care-network:
+    get:
+      tags: [Care Network & Contacts]
+      summary: List care network relationships for an elder
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Care relationships
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CareRelationship'
+
+  /elders/{elder_id}/care-network/invitations:
+    post:
+      tags: [Care Network & Contacts]
+      summary: Invite a family member or caretaker
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCareInvitationRequest'
+      responses:
+        '201':
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareRelationship'
+
+  /care-network/invitations:
+    get:
+      tags: [Care Network & Contacts]
+      summary: List pending care invitations for the authenticated user
+      responses:
+        '200':
+          description: Pending invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CareRelationship'
+
+  /care-network/invitations/{id}/accept:
+    post:
+      tags: [Care Network & Contacts]
+      summary: Accept a care invitation
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Invitation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareRelationship'
+
+  /care-network/invitations/{id}/decline:
+    post:
+      tags: [Care Network & Contacts]
+      summary: Decline a care invitation
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Invitation declined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareRelationship'
+
+  /elders/{elder_id}/care-network/{id}/permissions:
+    patch:
+      tags: [Care Network & Contacts]
+      summary: Update caretaker role or granular permissions
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+                  enum: [primary_caretaker, secondary_caretaker, family_member]
+                permissions:
+                  $ref: '#/components/schemas/CarePermissions'
+      responses:
+        '200':
+          description: Updated permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareRelationship'
+
+  /elders/{elder_id}/care-network/{id}:
+    delete:
+      tags: [Care Network & Contacts]
+      summary: Revoke caretaker access
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Access revoked
+
+  /elders/{elder_id}/care-contacts:
+    get:
+      tags: [Care Network & Contacts]
+      summary: List emergency and priority contacts for an elder
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Contact list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CareContact'
+    post:
+      tags: [Care Network & Contacts]
+      summary: Add an emergency/care contact
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CareContactInput'
+      responses:
+        '201':
+          description: Contact created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareContact'
+
+  /elders/{elder_id}/care-contacts/{id}:
+    patch:
+      tags: [Care Network & Contacts]
+      summary: Update care contact priority or details
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CareContactPatch'
+      responses:
+        '200':
+          description: Contact updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareContact'
+    delete:
+      tags: [Care Network & Contacts]
+      summary: Delete a care contact
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Contact deleted
+
+  /elders/{elder_id}/voice/schedules:
+    get:
+      tags: [Voice & Conversations]
+      summary: List call schedules
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Schedules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CallSchedule'
+    post:
+      tags: [Voice & Conversations]
+      summary: Create a call schedule
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallScheduleInput'
+      responses:
+        '201':
+          description: Schedule created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallSchedule'
+
+  /elders/{elder_id}/voice/schedules/{id}:
+    patch:
+      tags: [Voice & Conversations]
+      summary: Update a call schedule (time, quiet hours, active flag)
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallSchedulePatch'
+      responses:
+        '200':
+          description: Updated schedule
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallSchedule'
+    delete:
+      tags: [Voice & Conversations]
+      summary: Delete a call schedule
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Deleted
+
+  /elders/{elder_id}/voice/calls:
+    get:
+      tags: [Voice & Conversations]
+      summary: Paginated voice call history
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated calls
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCallPage'
+
+  /elders/{elder_id}/voice/calls/trigger:
+    post:
+      tags: [Voice & Conversations]
+      summary: Elder-initiated "Call Saathi now" request
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Call queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCall'
+        '403':
+          $ref: '#/components/responses/ConsentRequired'
+
+  /elders/{elder_id}/voice/calls/{id}:
+    get:
+      tags: [Voice & Conversations]
+      summary: Get call metadata and state transitions
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Voice call details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCall'
+
+  /elders/{elder_id}/voice/calls/{id}/retry:
+    post:
+      tags: [Voice & Conversations]
+      summary: Manually retry a failed or missed call
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '202':
+          description: Retry queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCall'
+
+  /elders/{elder_id}/voice/calls/{id}/cancel:
+    post:
+      tags: [Voice & Conversations]
+      summary: Cancel a scheduled or queued call
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Call cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceCall'
+
+  /elders/{elder_id}/conversations:
+    get:
+      tags: [Voice & Conversations]
+      summary: List conversation summaries (raw transcripts never exposed to caretakers)
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Conversation summaries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationPage'
+
+  /elders/{elder_id}/conversations/{id}:
+    get:
+      tags: [Voice & Conversations]
+      summary: Get conversation summary
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Conversation details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+    delete:
+      tags: [Voice & Conversations]
+      summary: Delete retained conversation transcript and summary (elder only)
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Conversation deleted
+
+  /elders/{elder_id}/memories:
+    get:
+      tags: [Voice & Conversations]
+      summary: List stored AI memories for transparency and user control (elder only)
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: User memories
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserMemory'
+
+  /elders/{elder_id}/memories/{id}:
+    delete:
+      tags: [Voice & Conversations]
+      summary: Delete a specific stored memory (elder only)
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Memory deleted
+
+  /elders/{elder_id}/wellness/checkins:
+    post:
+      tags: [Wellness & Routines]
+      summary: Record or upsert today's wellness check-in (supports offline idempotency)
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WellnessCheckinInput'
+      responses:
+        '201':
+          description: Check-in recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WellnessCheckin'
+    get:
+      tags: [Wellness & Routines]
+      summary: List historical wellness check-ins
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - name: from_date
+          in: query
+          schema: { type: string, format: date }
+        - name: to_date
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Check-in history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WellnessCheckin'
+
+  /elders/{elder_id}/wellness/checkins/today:
+    get:
+      tags: [Wellness & Routines]
+      summary: Get today's wellness check-in in elder's local timezone
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Today's check-in (or null)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WellnessCheckin'
+
+  /elders/{elder_id}/wellness/summary:
+    get:
+      tags: [Wellness & Routines]
+      summary: Aggregated 7-day / 30-day wellness summary
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - name: window_days
+          in: query
+          schema: { type: integer, enum: [7, 30], default: 7 }
+      responses:
+        '200':
+          description: Wellness summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WellnessSummary'
+
+  /elders/{elder_id}/wellness/insights:
+    get:
+      tags: [Wellness & Routines]
+      summary: Non-diagnostic rule-based wellness insights
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Insights list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WellnessInsight'
+
+  /elders/{elder_id}/routines:
+    get:
+      tags: [Wellness & Routines]
+      summary: List daily routines
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Routines
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Routine'
+    post:
+      tags: [Wellness & Routines]
+      summary: Create a daily routine
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoutineInput'
+      responses:
+        '201':
+          description: Routine created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Routine'
+
+  /elders/{elder_id}/routines/{id}:
+    patch:
+      tags: [Wellness & Routines]
+      summary: Update routine
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoutinePatch'
+      responses:
+        '200':
+          description: Routine updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Routine'
+    delete:
+      tags: [Wellness & Routines]
+      summary: Deactivate or delete routine
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Routine deleted
+
+  /elders/{elder_id}/routines/{id}/complete:
+    post:
+      tags: [Wellness & Routines]
+      summary: Mark a routine completed or skipped for a given date
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [completion_date, status]
+              properties:
+                completion_date: { type: string, format: date }
+                status: { type: string, enum: [completed, skipped] }
+                note: { type: string, nullable: true }
+                client_mutation_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Routine completion recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutineCompletion'
+
+  /elders/{elder_id}/health/profile:
+    get:
+      tags: [Health Management]
+      summary: Get elder health profile
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Health profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthProfile'
+    patch:
+      tags: [Health Management]
+      summary: Update elder health profile
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HealthProfilePatch'
+      responses:
+        '200':
+          description: Health profile updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthProfile'
+
+  /elders/{elder_id}/health/appointments:
+    get:
+      tags: [Health Management]
+      summary: List health appointments
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Appointments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HealthAppointment'
+    post:
+      tags: [Health Management]
+      summary: Create a health appointment
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HealthAppointmentInput'
+      responses:
+        '201':
+          description: Appointment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthAppointment'
+
+  /elders/{elder_id}/health/appointments/{id}:
+    patch:
+      tags: [Health Management]
+      summary: Update or reschedule an appointment
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HealthAppointmentPatch'
+      responses:
+        '200':
+          description: Updated appointment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthAppointment'
+    delete:
+      tags: [Health Management]
+      summary: Cancel/delete an appointment
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Appointment deleted
+
+  /elders/{elder_id}/health/reminders:
+    get:
+      tags: [Health Management]
+      summary: List health reminders
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Health reminders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HealthReminder'
+    post:
+      tags: [Health Management]
+      summary: Create a health reminder
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HealthReminderInput'
+      responses:
+        '201':
+          description: Reminder created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReminder'
+
+  /elders/{elder_id}/health/reminders/{id}:
+    patch:
+      tags: [Health Management]
+      summary: Update or reschedule a health reminder
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HealthReminderPatch'
+      responses:
+        '200':
+          description: Reminder updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReminder'
+
+  /elders/{elder_id}/health/reminders/{id}/complete:
+    post:
+      tags: [Health Management]
+      summary: Mark health reminder completed
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Reminder completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReminder'
+
+  /elders/{elder_id}/family/engagement:
+    get:
+      tags: [Family Engagement]
+      summary: List family call reminders, visits, and elder callback requests
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      responses:
+        '200':
+          description: Engagements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FamilyEngagement'
+
+  /elders/{elder_id}/family/engagement/schedule:
+    post:
+      tags: [Family Engagement]
+      summary: Schedule a family call or visit
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FamilyEngagementInput'
+      responses:
+        '201':
+          description: Scheduled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyEngagement'
+
+  /elders/{elder_id}/family/engagement/{id}/complete:
+    post:
+      tags: [Family Engagement]
+      summary: Confirm family call or visit was completed
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Marked completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyEngagement'
+
+  /elders/{elder_id}/family/engagement/{id}/reschedule:
+    post:
+      tags: [Family Engagement]
+      summary: Reschedule a family call or visit
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scheduled_at]
+              properties:
+                scheduled_at: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Rescheduled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyEngagement'
+
+  /elders/{elder_id}/emergency/trigger:
+    post:
+      tags: [Emergency]
+      summary: Trigger deterministic SOS / urgent assistance workflow
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyTriggerRequest'
+      responses:
+        '201':
+          description: Emergency event triggered and Tier 1 dispatch started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyEvent'
+
+  /elders/{elder_id}/emergency/events:
+    get:
+      tags: [Emergency]
+      summary: List emergency events for an elder
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Emergency event history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyEventPage'
+
+  /elders/{elder_id}/emergency/events/{id}:
+    get:
+      tags: [Emergency]
+      summary: Get emergency event with dispatch and acknowledgment status
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Emergency event details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyEvent'
+
+  /elders/{elder_id}/emergency/events/{id}/acknowledge:
+    post:
+      tags: [Emergency]
+      summary: Acknowledge an active emergency alert
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Emergency acknowledged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyEvent'
+
+  /elders/{elder_id}/emergency/events/{id}/resolve:
+    post:
+      tags: [Emergency]
+      summary: Resolve or close an emergency event
+      parameters:
+        - $ref: '#/components/parameters/ElderId'
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                false_alarm: { type: boolean, default: false }
+                resolution_note: { type: string }
+      responses:
+        '200':
+          description: Emergency resolved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyEvent'
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List notifications for the authenticated user
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Notifications list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+
+  /notifications/preferences:
+    patch:
+      tags: [Notifications]
+      summary: Update notification channels and quiet hours
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationPreferencesPatch'
+      responses:
+        '200':
+          description: Updated notification preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+
+  /notifications/{id}/acknowledge:
+    post:
+      tags: [Notifications]
+      summary: Mark a notification as read/acknowledged
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Acknowledged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+
+  /subscriptions:
+    get:
+      tags: [Subscriptions]
+      summary: Get current subscription details
+      responses:
+        '200':
+          description: Subscription state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+
+  /subscriptions/verify:
+    post:
+      tags: [Subscriptions]
+      summary: Verify purchase receipt or pilot voucher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, receipt_token]
+              properties:
+                provider: { type: string, enum: [google_play, internal_pilot] }
+                receipt_token: { type: string }
+      responses:
+        '200':
+          description: Verified subscription
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+
+  /subscriptions/entitlements:
+    get:
+      tags: [Subscriptions]
+      summary: Get active feature entitlements
+      responses:
+        '200':
+          description: Entitlements
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entitlements'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ElderId:
+      name: elder_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, maxLength: 160 }
+
+  responses:
+    Unauthorized:
+      description: Authentication failed or token invalid
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: Caller lacks required role or permission
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ConsentRequired:
+      description: Required elder consent has not been granted
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Conflict:
+      description: Resource or idempotency conflict
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string }
+            details: { type: object, additionalProperties: true }
+
+    RegisterRequest:
+      type: object
+      required: [account_type, display_name, device_id]
+      properties:
+        account_type: { type: string, enum: [elder, caretaker] }
+        email: { type: string, format: email, nullable: true }
+        phone_e164: { type: string, example: "+919876543210", nullable: true }
+        password: { type: string, minLength: 8 }
+        display_name: { type: string, maxLength: 120 }
+        preferred_name: { type: string, maxLength: 80, nullable: true }
+        date_of_birth: { type: string, format: date, nullable: true }
+        preferred_language: { type: string, default: "hi-IN" }
+        timezone: { type: string, default: "Asia/Kolkata" }
+        address: { type: object, additionalProperties: true, nullable: true }
+        emergency_contact:
+          type: object
+          nullable: true
+          required: [name, relationship, phone_e164]
+          properties:
+            name: { type: string, maxLength: 120 }
+            relationship: { type: string, maxLength: 64 }
+            phone_e164: { type: string, example: "+919811111111" }
+        health_info:
+          type: object
+          nullable: true
+          properties:
+            medical_conditions: { type: array, items: { type: string } }
+            allergies: { type: array, items: { type: string } }
+            preferred_hospital_name: { type: string, nullable: true }
+            notes: { type: string, nullable: true }
+        device_id: { type: string }
+
+    LoginRequest:
+      type: object
+      required: [identifier, password, device_id]
+      properties:
+        identifier: { type: string, description: "Email or E.164 phone" }
+        password: { type: string }
+        device_id: { type: string }
+
+    GoogleAuthRequest:
+      type: object
+      required: [id_token, device_id]
+      properties:
+        id_token: { type: string }
+        device_id: { type: string }
+        account_type: { type: string, enum: [elder, caretaker], default: elder }
+        display_name: { type: string, nullable: true }
+        preferred_name: { type: string, nullable: true }
+        date_of_birth: { type: string, format: date, nullable: true }
+        preferred_language: { type: string, default: "hi-IN" }
+        timezone: { type: string, default: "Asia/Kolkata" }
+        address: { type: object, additionalProperties: true, nullable: true }
+        emergency_contact:
+          type: object
+          nullable: true
+          required: [name, relationship, phone_e164]
+          properties:
+            name: { type: string }
+            relationship: { type: string }
+            phone_e164: { type: string }
+        health_info:
+          type: object
+          nullable: true
+          properties:
+            medical_conditions: { type: array, items: { type: string } }
+            allergies: { type: array, items: { type: string } }
+            preferred_hospital_name: { type: string, nullable: true }
+            notes: { type: string, nullable: true }
+
+    AuthTokenResponse:
+      type: object
+      required: [access_token, refresh_token, expires_in, user]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string, default: "Bearer" }
+        expires_in: { type: integer, example: 900 }
+        is_new_user: { type: boolean, default: false }
+        user: { $ref: '#/components/schemas/UserProfileResponse' }
+
+    UserProfileResponse:
+      type: object
+      required: [id, account_type, status, display_name, timezone, preferred_language]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, nullable: true }
+        phone_e164: { type: string, nullable: true }
+        account_type: { type: string, enum: [elder, caretaker, admin] }
+        status: { type: string }
+        display_name: { type: string }
+        preferred_name: { type: string, nullable: true }
+        date_of_birth: { type: string, format: date, nullable: true }
+        timezone: { type: string }
+        preferred_language: { type: string }
+        address: { type: object, additionalProperties: true }
+
+    UpdateUserProfileRequest:
+      type: object
+      properties:
+        display_name: { type: string }
+        preferred_name: { type: string }
+        date_of_birth: { type: string, format: date }
+        timezone: { type: string }
+        preferred_language: { type: string }
+        address: { type: object, additionalProperties: true }
+
+    PreferencesPayload:
+      type: object
+      properties:
+        font_scale: { type: number, minimum: 1.0, maximum: 2.0 }
+        voice_speed: { type: number, minimum: 0.75, maximum: 1.25 }
+        preferred_topics:
+          type: array
+          items: { type: string }
+
+    ConsentType:
+      type: string
+      enum:
+        - ai_voice_calls
+        - transcript_retention
+        - raw_audio_recording
+        - family_wellness_sharing
+        - emergency_location_sharing
+        - health_data_sharing
+
+    ConsentItem:
+      type: object
+      required: [consent_type, granted, version, updated_at]
+      properties:
+        consent_type: { $ref: '#/components/schemas/ConsentType' }
+        granted: { type: boolean }
+        version: { type: string }
+        granted_at: { type: string, format: date-time, nullable: true }
+        revoked_at: { type: string, format: date-time, nullable: true }
+        updated_at: { type: string, format: date-time }
+
+    CarePermissions:
+      type: object
+      properties:
+        can_view_wellness: { type: boolean }
+        can_manage_health: { type: boolean }
+        can_manage_schedules: { type: boolean }
+        can_manage_contacts: { type: boolean }
+        can_receive_emergency: { type: boolean }
+
+    CareRelationship:
+      type: object
+      required: [id, elder_user_id, invited_contact, relationship, role, status, permissions]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        caretaker_user_id: { type: string, format: uuid, nullable: true }
+        invited_contact: { type: string }
+        relationship: { type: string }
+        role: { type: string, enum: [primary_caretaker, secondary_caretaker, family_member] }
+        status: { type: string, enum: [pending, active, declined, revoked] }
+        permissions: { $ref: '#/components/schemas/CarePermissions' }
+        created_at: { type: string, format: date-time }
+
+    CreateCareInvitationRequest:
+      type: object
+      required: [invited_contact, relationship, role]
+      properties:
+        invited_contact: { type: string }
+        relationship: { type: string }
+        role: { type: string, enum: [primary_caretaker, secondary_caretaker, family_member] }
+        permissions: { $ref: '#/components/schemas/CarePermissions' }
+
+    CareContact:
+      type: object
+      required: [id, elder_user_id, name, relationship, phone_e164, priority, is_primary, is_emergency_contact]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        name: { type: string }
+        relationship: { type: string }
+        phone_e164: { type: string }
+        priority: { type: integer, minimum: 1, maximum: 20 }
+        is_primary: { type: boolean }
+        is_emergency_contact: { type: boolean }
+
+    CareContactInput:
+      type: object
+      required: [name, relationship, phone_e164, priority]
+      properties:
+        name: { type: string }
+        relationship: { type: string }
+        phone_e164: { type: string }
+        priority: { type: integer, minimum: 1, maximum: 20 }
+        is_primary: { type: boolean, default: false }
+        is_emergency_contact: { type: boolean, default: true }
+
+    CareContactPatch:
+      type: object
+      properties:
+        name: { type: string }
+        relationship: { type: string }
+        phone_e164: { type: string }
+        priority: { type: integer, minimum: 1, maximum: 20 }
+        is_primary: { type: boolean }
+        is_emergency_contact: { type: boolean }
+
+    CallSchedule:
+      type: object
+      required: [id, elder_user_id, frequency_type, preferred_time_local, timezone, days_of_week, is_active]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        frequency_type: { type: string, enum: [daily, weekly_days, twice_daily, one_time] }
+        preferred_time_local: { type: string, example: "10:00:00" }
+        timezone: { type: string, example: "Asia/Kolkata" }
+        days_of_week:
+          type: array
+          items: { type: integer, minimum: 1, maximum: 7 }
+        quiet_hours_start: { type: string, example: "21:00:00" }
+        quiet_hours_end: { type: string, example: "08:00:00" }
+        max_duration_seconds: { type: integer }
+        is_active: { type: boolean }
+        next_run_at: { type: string, format: date-time, nullable: true }
+
+    CallScheduleInput:
+      type: object
+      required: [frequency_type, preferred_time_local]
+      properties:
+        frequency_type: { type: string, enum: [daily, weekly_days, twice_daily, one_time] }
+        preferred_time_local: { type: string }
+        timezone: { type: string, default: "Asia/Kolkata" }
+        days_of_week:
+          type: array
+          items: { type: integer, minimum: 1, maximum: 7 }
+        quiet_hours_start: { type: string }
+        quiet_hours_end: { type: string }
+        max_duration_seconds: { type: integer, minimum: 60, maximum: 1800, default: 600 }
+
+    CallSchedulePatch:
+      type: object
+      properties:
+        preferred_time_local: { type: string }
+        days_of_week:
+          type: array
+          items: { type: integer, minimum: 1, maximum: 7 }
+        quiet_hours_start: { type: string }
+        quiet_hours_end: { type: string }
+        max_duration_seconds: { type: integer }
+        is_active: { type: boolean }
+
+    VoiceCall:
+      type: object
+      required: [id, elder_user_id, scheduled_at, call_type, language, status, retry_count]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        schedule_id: { type: string, format: uuid, nullable: true }
+        scheduled_at: { type: string, format: date-time }
+        initiated_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        call_type: { type: string, enum: [scheduled_checkin, health_followup, user_requested, retry] }
+        language: { type: string }
+        status: { type: string }
+        duration_seconds: { type: integer, nullable: true }
+        outcome: { type: string, nullable: true }
+        retry_count: { type: integer }
+
+    VoiceCallPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/VoiceCall' }
+        next_cursor: { type: string, nullable: true }
+
+    Conversation:
+      type: object
+      required: [id, elder_user_id, started_at, language]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        voice_call_id: { type: string, format: uuid, nullable: true }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time, nullable: true }
+        language: { type: string }
+        summary: { type: string, nullable: true }
+        structured_outcome: { type: object, additionalProperties: true }
+
+    ConversationPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Conversation' }
+        next_cursor: { type: string, nullable: true }
+
+    UserMemory:
+      type: object
+      required: [id, memory_type, memory_content, source, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        memory_type: { type: string, enum: [preference, interest, concern, action_item, life_context] }
+        memory_content: { type: string }
+        source: { type: string }
+        created_at: { type: string, format: date-time }
+
+    WellnessCheckin:
+      type: object
+      required: [id, elder_user_id, checkin_date, source]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        checkin_date: { type: string, format: date }
+        mood: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        energy: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        stress: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        sleep_quality: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        social_connection: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        note: { type: string, nullable: true }
+        source: { type: string, enum: [mobile_app, voice_call, caretaker_assisted] }
+
+    WellnessCheckinInput:
+      type: object
+      required: [checkin_date]
+      properties:
+        checkin_date: { type: string, format: date }
+        mood: { type: integer, minimum: 1, maximum: 5 }
+        energy: { type: integer, minimum: 1, maximum: 5 }
+        stress: { type: integer, minimum: 1, maximum: 5 }
+        sleep_quality: { type: integer, minimum: 1, maximum: 5 }
+        social_connection: { type: integer, minimum: 1, maximum: 5 }
+        note: { type: string }
+        client_mutation_id: { type: string, format: uuid }
+
+    WellnessSummary:
+      type: object
+      required: [window_days, checkin_count]
+      properties:
+        window_days: { type: integer }
+        checkin_count: { type: integer }
+        avg_mood: { type: number, nullable: true }
+        avg_energy: { type: number, nullable: true }
+        avg_sleep_quality: { type: number, nullable: true }
+        trend_direction: { type: string, enum: [improving, stable, needs_attention, insufficient_data] }
+
+    WellnessInsight:
+      type: object
+      required: [code, message, severity, created_at]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        severity: { type: string, enum: [info, gentle_attention] }
+        created_at: { type: string, format: date-time }
+
+    Routine:
+      type: object
+      required: [id, elder_user_id, title, category, frequency, is_active]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        title: { type: string }
+        category: { type: string, enum: [walking, hydration, sleep, medication_habit, hobby, social, other] }
+        preferred_time_local: { type: string, nullable: true }
+        frequency: { type: string }
+        is_active: { type: boolean }
+
+    RoutineInput:
+      type: object
+      required: [title, category]
+      properties:
+        title: { type: string }
+        category: { type: string, enum: [walking, hydration, sleep, medication_habit, hobby, social, other] }
+        preferred_time_local: { type: string }
+        frequency: { type: string, default: "daily" }
+
+    RoutinePatch:
+      type: object
+      properties:
+        title: { type: string }
+        preferred_time_local: { type: string }
+        is_active: { type: boolean }
+
+    RoutineCompletion:
+      type: object
+      required: [id, routine_id, completion_date, status, recorded_at]
+      properties:
+        id: { type: string, format: uuid }
+        routine_id: { type: string, format: uuid }
+        completion_date: { type: string, format: date }
+        status: { type: string, enum: [completed, skipped] }
+        note: { type: string, nullable: true }
+        recorded_at: { type: string, format: date-time }
+
+    HealthProfile:
+      type: object
+      required: [id, elder_user_id]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        medical_conditions: { type: array, items: { type: string } }
+        allergies: { type: array, items: { type: string } }
+        medications: { type: array, items: { type: object, additionalProperties: true } }
+        preferred_doctor: { type: object, additionalProperties: true }
+        preferred_hospital: { type: object, additionalProperties: true }
+        notes: { type: string, nullable: true }
+
+    HealthProfilePatch:
+      type: object
+      properties:
+        medical_conditions: { type: array, items: { type: string } }
+        allergies: { type: array, items: { type: string } }
+        medications: { type: array, items: { type: object, additionalProperties: true } }
+        preferred_doctor: { type: object, additionalProperties: true }
+        preferred_hospital: { type: object, additionalProperties: true }
+        notes: { type: string }
+
+    HealthAppointment:
+      type: object
+      required: [id, elder_user_id, provider_name, appointment_type, scheduled_at, status]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        provider_name: { type: string }
+        specialty: { type: string, nullable: true }
+        location: { type: string, nullable: true }
+        appointment_type: { type: string }
+        scheduled_at: { type: string, format: date-time }
+        follow_up_at: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [scheduled, completed, rescheduled, cancelled, missed] }
+        notes: { type: string, nullable: true }
+
+    HealthAppointmentInput:
+      type: object
+      required: [provider_name, scheduled_at]
+      properties:
+        provider_name: { type: string }
+        specialty: { type: string }
+        location: { type: string }
+        appointment_type: { type: string, default: "consultation" }
+        scheduled_at: { type: string, format: date-time }
+        notes: { type: string }
+
+    HealthAppointmentPatch:
+      type: object
+      properties:
+        scheduled_at: { type: string, format: date-time }
+        follow_up_at: { type: string, format: date-time }
+        status: { type: string, enum: [scheduled, completed, rescheduled, cancelled, missed] }
+        notes: { type: string }
+
+    HealthReminder:
+      type: object
+      required: [id, elder_user_id, reminder_type, title, scheduled_at, frequency, source, status]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        appointment_id: { type: string, format: uuid, nullable: true }
+        reminder_type: { type: string, enum: [medication, checkup, screening, vaccination, follow_up, custom] }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        scheduled_at: { type: string, format: date-time }
+        frequency: { type: string }
+        source: { type: string, enum: [user, caretaker, clinician_note] }
+        status: { type: string, enum: [active, completed, rescheduled, paused, cancelled] }
+        last_completed_at: { type: string, format: date-time, nullable: true }
+
+    HealthReminderInput:
+      type: object
+      required: [reminder_type, title, scheduled_at]
+      properties:
+        appointment_id: { type: string, format: uuid }
+        reminder_type: { type: string, enum: [medication, checkup, screening, vaccination, follow_up, custom] }
+        title: { type: string }
+        description: { type: string }
+        scheduled_at: { type: string, format: date-time }
+        frequency: { type: string, default: "once" }
+        source: { type: string, enum: [user, caretaker, clinician_note], default: "user" }
+
+    HealthReminderPatch:
+      type: object
+      properties:
+        title: { type: string }
+        scheduled_at: { type: string, format: date-time }
+        status: { type: string, enum: [active, completed, rescheduled, paused, cancelled] }
+
+    FamilyEngagement:
+      type: object
+      required: [id, elder_user_id, engagement_type, title, status, source]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        caretaker_user_id: { type: string, format: uuid, nullable: true }
+        engagement_type: { type: string, enum: [call, visit, occasion] }
+        title: { type: string }
+        scheduled_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [suggested, scheduled, reminded, completed, rescheduled, dismissed] }
+        source: { type: string, enum: [schedule, elder_request, wellness_nudge, occasion] }
+
+    FamilyEngagementInput:
+      type: object
+      required: [engagement_type, title, scheduled_at]
+      properties:
+        caretaker_user_id: { type: string, format: uuid }
+        engagement_type: { type: string, enum: [call, visit, occasion] }
+        title: { type: string }
+        scheduled_at: { type: string, format: date-time }
+
+    EmergencyTriggerRequest:
+      type: object
+      required: [trigger_type]
+      properties:
+        trigger_type: { type: string, enum: [sos_button, voice_request, caretaker_call_request] }
+        location:
+          type: object
+          nullable: true
+          properties:
+            lat: { type: number }
+            lng: { type: number }
+            accuracy_meters: { type: number }
+
+    EmergencyDispatch:
+      type: object
+      required: [channel, escalation_tier, delivery_status]
+      properties:
+        channel: { type: string, enum: [push, sms, voice, in_app] }
+        escalation_tier: { type: integer, enum: [1, 2] }
+        delivery_status: { type: string }
+        sent_at: { type: string, format: date-time, nullable: true }
+        acknowledged_at: { type: string, format: date-time, nullable: true }
+
+    EmergencyEvent:
+      type: object
+      required: [id, elder_user_id, trigger_type, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        elder_user_id: { type: string, format: uuid }
+        trigger_type: { type: string, enum: [sos_button, voice_request, caretaker_call_request] }
+        location: { type: object, nullable: true, additionalProperties: true }
+        status: { type: string, enum: [triggered, notifying_primary, acknowledged, escalated_secondary, resolved, cancelled_false_alarm] }
+        acknowledged_by_user_id: { type: string, format: uuid, nullable: true }
+        acknowledged_at: { type: string, format: date-time, nullable: true }
+        resolved_at: { type: string, format: date-time, nullable: true }
+        dispatches:
+          type: array
+          items: { $ref: '#/components/schemas/EmergencyDispatch' }
+        created_at: { type: string, format: date-time }
+
+    EmergencyEventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/EmergencyEvent' }
+        next_cursor: { type: string, nullable: true }
+
+    Notification:
+      type: object
+      required: [id, notification_type, channel, title, body, delivery_status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        notification_type: { type: string }
+        channel: { type: string, enum: [push, sms, voice, in_app] }
+        title: { type: string }
+        body: { type: string }
+        delivery_status: { type: string }
+        acknowledged_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    NotificationPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Notification' }
+        next_cursor: { type: string, nullable: true }
+
+    NotificationPreferences:
+      type: object
+      required: [push_enabled, sms_enabled, quiet_hours_start, quiet_hours_end, max_daily_non_emergency]
+      properties:
+        push_enabled: { type: boolean }
+        sms_enabled: { type: boolean }
+        quiet_hours_start: { type: string }
+        quiet_hours_end: { type: string }
+        max_daily_non_emergency: { type: integer }
+
+    NotificationPreferencesPatch:
+      type: object
+      properties:
+        push_enabled: { type: boolean }
+        sms_enabled: { type: boolean }
+        quiet_hours_start: { type: string }
+        quiet_hours_end: { type: string }
+        max_daily_non_emergency: { type: integer, minimum: 0, maximum: 50 }
+
+    Subscription:
+      type: object
+      required: [id, plan, status, provider]
+      properties:
+        id: { type: string, format: uuid }
+        plan: { type: string, enum: [pilot_free, family_basic, family_plus] }
+        status: { type: string, enum: [trialing, active, past_due, cancelled, expired] }
+        provider: { type: string }
+        expires_at: { type: string, format: date-time, nullable: true }
+
+    Entitlements:
+      type: object
+      required: [max_daily_calls, max_caretakers, voice_minutes_monthly]
+      properties:
+        max_daily_calls: { type: integer }
+        max_caretakers: { type: integer }
+        voice_minutes_monthly: { type: integer }

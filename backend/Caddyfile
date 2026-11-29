@@ -1,0 +1,12 @@
+{$SAATHI_DOMAIN} {
+    encode gzip
+
+    @voice path /internal/voice/*
+    handle @voice {
+        reverse_proxy voice-gateway:8001
+    }
+
+    handle {
+        reverse_proxy api-server:8000
+    }
+}
