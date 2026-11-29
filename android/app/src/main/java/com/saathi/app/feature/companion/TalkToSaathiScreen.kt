@@ -110,6 +110,7 @@ data class TalkToSaathiUiState(
     val needsVoiceConsent: Boolean = false,
     val errorMessage: String? = null,
     val transferDetails: EmergencyTransferDetailsDto? = null,
+    val shouldEndCall: Boolean = false,
 )
 
 @HiltViewModel
@@ -250,6 +251,7 @@ class TalkToSaathiViewModel @Inject constructor(
                     speechSequence = _uiState.value.speechSequence + 1,
                     isSendingTurn = false,
                     transferDetails = res.transferDetails ?: _uiState.value.transferDetails,
+                    shouldEndCall = res.shouldEndCall,
                 )
             } catch (e: HttpException) {
                 val rawBody = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
@@ -552,6 +554,19 @@ fun TalkToSaathiScreen(
         runCatching { speechRecognizer?.cancel() }
         runCatching { ttsRef.value?.stop() }
         viewModel.endConversation(onBack)
+    }
+
+    LaunchedEffect(state.shouldEndCall) {
+        if (!state.shouldEndCall || isCallEnding) return@LaunchedEffect
+        delay(350)
+        var waitedMs = 0
+        while (isTtsSpeaking && waitedMs < 6000 && !isCallEnding) {
+            delay(200)
+            waitedMs += 200
+        }
+        if (!isCallEnding) {
+            cutCall()
+        }
     }
 
     var autoCallTriggered by remember(state.transferDetails?.emergencyEventId) { mutableStateOf(false) }

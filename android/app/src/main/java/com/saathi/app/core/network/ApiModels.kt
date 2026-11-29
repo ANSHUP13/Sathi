@@ -327,6 +327,7 @@ data class CompanionTurnResponse(
     @SerialName("transfer_details") val transferDetails: EmergencyTransferDetailsDto? = null,
     @SerialName("completed_reminder_ids") val completedReminderIds: List<String> = emptyList(),
     @SerialName("completed_routine_ids") val completedRoutineIds: List<String> = emptyList(),
+    @SerialName("should_end_call") val shouldEndCall: Boolean = false,
 )
 
 

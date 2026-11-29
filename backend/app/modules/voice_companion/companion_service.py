@@ -696,6 +696,7 @@ async def submit_companion_turn(
         transfer_details=transfer_details,
         completed_reminder_ids=locals().get("completed_reminder_ids", []),
         completed_routine_ids=locals().get("completed_routine_ids", []),
+        should_end_call=decision.should_end_call,
     )
 
 

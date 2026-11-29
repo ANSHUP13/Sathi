@@ -31,6 +31,7 @@ class CompanionTurnDecision:
     reminder_request: dict[str, Any] | None = None
     completed_reminder_ids: list[str] = field(default_factory=list)
     completed_routine_ids: list[str] = field(default_factory=list)
+    should_end_call: bool = False
     tool_calls: list[LLMToolCall] = field(default_factory=list)
 
 
@@ -348,6 +349,7 @@ class SaathiCompanionAgent:
             reminder_request=llm_decision.reminder_request,
             completed_reminder_ids=llm_decision.completed_reminder_ids,
             completed_routine_ids=llm_decision.completed_routine_ids,
+            should_end_call=False if escalate_required else llm_decision.should_end_call,
             tool_calls=tool_calls,
         )
 
@@ -390,6 +392,9 @@ class SaathiCompanionAgent:
             "(otherwise `[]`).\n"
             "10. If `session_mode` is `proactive_checkin` and there are still unchecked items in "
             "`pending_routines` or `active_reminders`, gently ask the elder whether they have completed them yet.\n"
+            "11. If the elder says goodbye or asks to end/hang up the call (e.g. 'bye', 'good night', 'talk later', "
+            "'rakhta hoon', 'rakhti hoon', 'phone rakho', 'call kaat do'), say a warm farewell and set "
+            '"should_end_call": true (otherwise false).\n'
             "Respond ONLY with a JSON object:\n"
             '{"reply_text": string, "detected_language": string, '
             '"intent": "companionship|grievance_support|reminder_query|health_query|family_callback|emergency_transfer", '
@@ -398,7 +403,7 @@ class SaathiCompanionAgent:
             '"detected_symptoms": [string], "grievance_summary": string|null, '
             '"transfer_reason": string|null, "request_family_callback": boolean, '
             '"reminder_request": object|null, "completed_reminder_ids": [string], '
-            '"completed_routine_ids": [string]}.'
+            '"completed_routine_ids": [string], "should_end_call": boolean}.'
         )
 
     def _decision_from_dict(
@@ -457,6 +462,7 @@ class SaathiCompanionAgent:
             ]
             if isinstance(data.get("completed_routine_ids"), list)
             else [],
+            should_end_call=bool(data.get("should_end_call", False)),
             tool_calls=tool_calls,
         )
 

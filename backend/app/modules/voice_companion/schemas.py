@@ -148,3 +148,4 @@ class CompanionTurnResponse(BaseModel):
     transfer_details: EmergencyTransferDetails | None = None
     completed_reminder_ids: list[str] = Field(default_factory=list)
     completed_routine_ids: list[str] = Field(default_factory=list)
+    should_end_call: bool = False
