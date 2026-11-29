@@ -161,6 +161,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         }
     }
 
+    @android.annotation.SuppressLint("MissingPermission") // permission checked via hasNotifyPerm() before notify()
     private fun triggerCallStyleReminder(
         context: Context,
         id: String,
@@ -207,6 +208,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         runCatching { context.startActivity(fullScreenIntent) }
     }
 
+    @android.annotation.SuppressLint("MissingPermission") // permission checked via hasNotifyPerm() guard before notify()
     private fun triggerAlertStyleReminder(context: Context, id: String, title: String, type: String) {
         ensureChannel(context, REMINDER_CHANNEL_ID, "Health & Medicine Reminders")
         if (!hasNotifyPerm(context)) return

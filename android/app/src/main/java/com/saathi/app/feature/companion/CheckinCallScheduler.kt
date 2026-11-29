@@ -158,6 +158,7 @@ object CheckinCallScheduler {
         }
     }
 
+    @android.annotation.SuppressLint("MissingPermission") // permission checked via hasNotifyPerm guard before notify()
     fun showIncomingCheckinCall(context: Context) {
         ensureChannel(context)
 
