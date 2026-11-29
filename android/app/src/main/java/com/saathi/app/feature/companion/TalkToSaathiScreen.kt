@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -385,10 +387,36 @@ fun TalkToSaathiScreen(
     val ttsRef = remember { mutableStateOf<TextToSpeech?>(null) }
     val ttsReady = remember { mutableStateOf(false) }
 
+    // Enable hardware Acoustic Echo Cancellation (AEC) like a real voice call
+    DisposableEffect(context) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val prevMode = audioManager?.mode ?: AudioManager.MODE_NORMAL
+        @Suppress("DEPRECATION")
+        val prevSpeaker = audioManager?.isSpeakerphoneOn ?: false
+        runCatching {
+            audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
+            @Suppress("DEPRECATION")
+            audioManager?.isSpeakerphoneOn = true
+        }
+        onDispose {
+            runCatching {
+                audioManager?.mode = prevMode
+                @Suppress("DEPRECATION")
+                audioManager?.isSpeakerphoneOn = prevSpeaker
+            }
+        }
+    }
+
     DisposableEffect(context) {
         lateinit var engine: TextToSpeech
         engine = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
+                engine.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         mainHandler.post { isTtsSpeaking = true }
@@ -443,14 +471,11 @@ fun TalkToSaathiScreen(
         }
     }
 
-    // Speak every new Saathi turn automatically; pause SpeechRecognizer while Saathi speaks to prevent self-echo
+    // Speak every new Saathi turn automatically while keeping the mic continuously open (hardware AEC cancels echo)
     LaunchedEffect(state.speechSequence, ttsReady.value) {
         val textToSpeak = state.lastSpokenText
         val engine = ttsRef.value
         if (ttsReady.value && engine != null && !textToSpeak.isNullOrBlank() && !isCallEnding) {
-            speechRecognizer?.cancel()
-            isListening = false
-            livePartialText = ""
             isTtsSpeaking = true
             engine.setSpeechRate(1.02f)
             val locale = Locale.forLanguageTag(state.spokenLanguage)
@@ -467,12 +492,10 @@ fun TalkToSaathiScreen(
         }
     }
 
-    // Continuous hands-free listening loop whenever call is active and Saathi is not speaking
+    // Continuous full-duplex listening loop (mic stays open like a phone call)
     val shouldListen =
         state.sessionId != null &&
             !state.needsVoiceConsent &&
-            !state.isSendingTurn &&
-            !isTtsSpeaking &&
             !isMuted &&
             !isCallEnding &&
             state.transferDetails == null &&
@@ -488,14 +511,8 @@ fun TalkToSaathiScreen(
             return@LaunchedEffect
         }
         val recognizer = speechRecognizer ?: return@LaunchedEffect
-        val elapsedSinceTts = System.currentTimeMillis() - lastTtsEndElapsedMs
-        val echoCooldownMs = if (lastTtsEndElapsedMs > 0L && elapsedSinceTts < 350L) {
-            350L - elapsedSinceTts
-        } else {
-            80L
-        }
-        delay(echoCooldownMs)
-        if (isCallEnding || isTtsSpeaking || isMuted || state.isSendingTurn || state.transferDetails != null) {
+        delay(80)
+        if (isCallEnding || isMuted || state.transferDetails != null) {
             return@LaunchedEffect
         }
 
@@ -513,13 +530,13 @@ fun TalkToSaathiScreen(
 
             override fun onError(error: Int) {
                 livePartialText = ""
-                if (!isCallEnding && !isMuted && !isTtsSpeaking && !state.isSendingTurn && state.transferDetails == null) {
+                if (!isCallEnding && !isMuted && state.transferDetails == null) {
                     if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                         isListening = false
                         hasMicPermission = false
                         voiceNotice = "Microphone permission needed for live voice."
                     } else {
-                        val restartDelayMs = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 450L else 120L
+                        val restartDelayMs = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 450L else 100L
                         mainHandler.postDelayed({ listenRestartTick++ }, restartDelayMs)
                     }
                 } else {
@@ -528,27 +545,44 @@ fun TalkToSaathiScreen(
             }
 
             override fun onResults(results: Bundle?) {
-                isListening = false
                 livePartialText = ""
-                if (isTtsSpeaking) return
                 val spoken = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                 if (!spoken.isNullOrBlank()) {
+                    if (isTtsSpeaking && isLikelyEchoOfSaathi(spoken, state.lastSpokenText)) {
+                        if (!isCallEnding && !isMuted && state.transferDetails == null) {
+                            listenRestartTick++
+                        }
+                        return
+                    }
+                    if (isTtsSpeaking) {
+                        runCatching { ttsRef.value?.stop() }
+                        isTtsSpeaking = false
+                    }
                     viewModel.sendUserQuery(spoken)
-                } else if (!isCallEnding && !isMuted && state.transferDetails == null) {
+                }
+                if (!isCallEnding && !isMuted && state.transferDetails == null) {
                     listenRestartTick++
+                } else {
+                    isListening = false
                 }
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
-                if (isTtsSpeaking) return
                 val partial = partialResults
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                     ?.trim()
                     .orEmpty()
-                if (partial.isNotBlank()) {
+                if (partial.isBlank()) return
+                if (isTtsSpeaking) {
+                    if (partial.length >= 5 && !isLikelyEchoOfSaathi(partial, state.lastSpokenText)) {
+                        runCatching { ttsRef.value?.stop() }
+                        isTtsSpeaking = false
+                        livePartialText = partial
+                    }
+                } else {
                     livePartialText = partial
                 }
             }
@@ -941,13 +975,7 @@ fun TalkToSaathiScreen(
         ) {
             OutlinedButton(
                 onClick = {
-                    if (isTtsSpeaking) {
-                        runCatching { ttsRef.value?.stop() }
-                        lastTtsEndElapsedMs = 0L
-                        isTtsSpeaking = false
-                        isMuted = false
-                        listenRestartTick++
-                    } else if (!hasMicPermission) {
+                    if (!hasMicPermission) {
                         companionPermissionsLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
                     } else {
                         isMuted = !isMuted
@@ -960,25 +988,11 @@ fun TalkToSaathiScreen(
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             ) {
                 Icon(
-                    imageVector = when {
-                        isTtsSpeaking -> Icons.Default.Mic
-                        isMuted || !hasMicPermission -> Icons.Default.MicOff
-                        else -> Icons.Default.Mic
-                    },
-                    contentDescription = when {
-                        isTtsSpeaking -> "Interrupt and Speak"
-                        isMuted -> "Unmute"
-                        else -> "Mute"
-                    },
+                    imageVector = if (isMuted || !hasMicPermission) Icons.Default.MicOff else Icons.Default.Mic,
+                    contentDescription = if (isMuted) "Unmute" else "Mute",
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    when {
-                        isTtsSpeaking -> "Speak"
-                        isMuted -> "Unmute"
-                        else -> "Mute"
-                    }
-                )
+                Text(if (isMuted) "Unmute" else "Mute")
             }
 
             Button(
