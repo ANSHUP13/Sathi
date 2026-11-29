@@ -1,7 +1,9 @@
 package com.saathi.app.feature.auth
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,13 +11,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,9 +36,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -244,115 +260,290 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
     var identifier by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(SaathiMetrics.ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Spacer(Modifier.height(20.dp))
-        Text("Saathi (साथी)", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            if (isRegisterMode) "Step 1 of 2: Basic Sign Up" else "Sign in to continue",
-            style = MaterialTheme.typography.bodyLarge,
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Gradient hero background
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(260.dp)
+                .background(
+                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.primaryContainer,
+                        )
+                    )
+                )
         )
 
-        if (isRegisterMode) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilterChip(
-                    selected = accountType == "elder",
-                    onClick = { accountType = "elder" },
-                    label = { Text("Elder") },
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            // Hero header
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SaathiMetrics.ScreenPadding)
+                    .padding(top = 60.dp, bottom = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Logo circle
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color.White.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "साथी  Saathi",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
                 )
-                FilterChip(
-                    selected = accountType == "caretaker",
-                    onClick = { accountType = "caretaker" },
-                    label = { Text("Family / Caretaker") },
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Your caring AI companion",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.85f),
                 )
             }
 
-            OutlinedTextField(
-                value = displayName,
-                onValueChange = { displayName = it },
-                label = { Text("Full Name *") },
+            // Card panel
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-            )
-        }
+                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                color = MaterialTheme.colorScheme.background,
+                tonalElevation = 0.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(SaathiMetrics.ScreenPadding),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Spacer(Modifier.height(4.dp))
 
-        OutlinedTextField(
-            value = identifier,
-            onValueChange = { identifier = it },
-            label = { Text("Phone or Email *") },
-            supportingText = { Text("10-digit Indian mobile or email (e.g. 9876543210)") },
-            modifier = Modifier.fillMaxWidth(),
-        )
+                    Text(
+                        if (isRegisterMode) "Create your account" else "Welcome back 🙏",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        if (isRegisterMode) "Join thousands of families using Saathi" else "Sign in to continue",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
 
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Password *") },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-        )
+                    if (isRegisterMode) {
+                        // Role picker
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AccountTypeCard(
+                                selected = accountType == "elder",
+                                onClick = { accountType = "elder" },
+                                emoji = "👴",
+                                label = "Elder",
+                                subtitle = "I need care",
+                                modifier = Modifier.weight(1f),
+                            )
+                            AccountTypeCard(
+                                selected = accountType == "caretaker",
+                                onClick = { accountType = "caretaker" },
+                                emoji = "🤝",
+                                label = "Caretaker",
+                                subtitle = "I provide care",
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
 
-        state.errorMessage?.let { msg ->
-            Text(msg, color = MaterialTheme.colorScheme.error)
-        }
-
-        Button(
-            onClick = {
-                if (isRegisterMode) {
-                    viewModel.registerBasic(accountType, displayName, identifier, password)
-                } else {
-                    viewModel.login(identifier, password)
-                }
-            },
-            enabled = !state.isLoading,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(SaathiMetrics.MinTouchTarget),
-        ) {
-            Text(if (isRegisterMode) "Create Account & Continue" else "Sign In")
-        }
-
-        OutlinedButton(
-            onClick = {
-                if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
-                    viewModel.setError("Google Sign-In is not configured. Set GOOGLE_WEB_CLIENT_ID.")
-                    return@OutlinedButton
-                }
-                scope.launch {
-                    val token = requestGoogleIdToken(context, BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                    if (token.isSuccess) {
-                        viewModel.authenticateWithGoogle(
-                            idToken = token.getOrThrow(),
-                            accountType = if (isRegisterMode) accountType else "elder",
-                            displayName = if (isRegisterMode) displayName else null,
-                        )
-                    } else {
-                        viewModel.setError(
-                            token.exceptionOrNull()?.message ?: "Google Sign-In was cancelled."
+                        OutlinedTextField(
+                            value = displayName,
+                            onValueChange = { displayName = it },
+                            label = { Text("Full Name") },
+                            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                            shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
                         )
                     }
-                }
-            },
-            enabled = !state.isLoading,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(SaathiMetrics.MinTouchTarget),
-        ) {
-            Text(if (isRegisterMode) "Sign Up with Google" else "Continue with Google")
-        }
 
-        TextButton(
-            onClick = { isRegisterMode = !isRegisterMode },
-            modifier = Modifier.fillMaxWidth(),
+                    OutlinedTextField(
+                        value = identifier,
+                        onValueChange = { identifier = it },
+                        label = { Text("Phone or Email") },
+                        leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
+                        supportingText = { Text("10-digit number (e.g. 9876543210) or email") },
+                        shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password") },
+                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+
+                    state.errorMessage?.let { msg ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            if (isRegisterMode) {
+                                viewModel.registerBasic(accountType, displayName, identifier, password)
+                            } else {
+                                viewModel.login(identifier, password)
+                            }
+                        },
+                        enabled = !state.isLoading,
+                        shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(SaathiMetrics.MinTouchTarget),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                        ),
+                    ) {
+                        if (state.isLoading) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text(
+                                if (isRegisterMode) "Create Account  →" else "Sign In  →",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+
+                    // Divider
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                        Text("or", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+                                viewModel.setError("Google Sign-In is not configured. Set GOOGLE_WEB_CLIENT_ID.")
+                                return@OutlinedButton
+                            }
+                            scope.launch {
+                                val token = requestGoogleIdToken(context, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                if (token.isSuccess) {
+                                    viewModel.authenticateWithGoogle(
+                                        idToken = token.getOrThrow(),
+                                        accountType = if (isRegisterMode) accountType else "elder",
+                                        displayName = if (isRegisterMode) displayName else null,
+                                    )
+                                } else {
+                                    viewModel.setError(
+                                        token.exceptionOrNull()?.message ?: "Google Sign-In was cancelled."
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !state.isLoading,
+                        shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(SaathiMetrics.MinTouchTarget),
+                    ) {
+                        Text(if (isRegisterMode) "Sign Up with Google" else "Continue with Google")
+                    }
+
+                    TextButton(
+                        onClick = { isRegisterMode = !isRegisterMode },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (isRegisterMode) "Already have an account? Sign In"
+                            else "New to Saathi? Create Account",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountTypeCard(
+    selected: Boolean,
+    onClick: () -> Unit,
+    emoji: String,
+    label: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val bgColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = bgColor,
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = borderColor,
+        ),
+        tonalElevation = if (selected) 2.dp else 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                if (isRegisterMode) "Already have an account? Sign In"
-                else "New to Saathi? Create Account"
-            )
+            Text(emoji, style = MaterialTheme.typography.headlineMedium)
+            Text(label, style = MaterialTheme.typography.titleSmall, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

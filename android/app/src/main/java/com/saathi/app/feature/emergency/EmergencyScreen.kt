@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -48,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -368,16 +370,16 @@ fun EmergencyScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Emergency Assistance", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("🚨  Emergency Assistance", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = MaterialTheme.colorScheme.error,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
                 ),
             )
         },
@@ -390,21 +392,23 @@ fun EmergencyScreen(
                 .padding(SaathiMetrics.ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // Status card
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                shape = RoundedCornerShape(20.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(SaathiMetrics.CardPadding),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        if (countdown > 0) "Alerting your care contact in $countdown..." else state.statusText,
+                        if (countdown > 0) "⏱️  Alerting in $countdown seconds..." else "✅  " + state.statusText,
                         style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
                     )
                     state.smsStatusText?.let { smsMsg ->
-                        Text(smsMsg, style = MaterialTheme.typography.bodyLarge)
+                        Text(smsMsg, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onErrorContainer)
                     }
                 }
             }
@@ -421,8 +425,10 @@ fun EmergencyScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(SaathiMetrics.EmergencyButtonHeight),
+                    shape = RoundedCornerShape(20.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
                 ) {
-                    Text("Call ${state.primaryName ?: "Primary Contact"} ($phone)")
+                    Text("📞  Call ${state.primaryName ?: "Primary Contact"}", style = MaterialTheme.typography.titleMedium)
                 }
 
                 if (state.smsFailed) {
@@ -437,6 +443,7 @@ fun EmergencyScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(SaathiMetrics.MinTouchTarget),
+                        shape = RoundedCornerShape(16.dp),
                     ) {
                         Text("Send SOS via WhatsApp")
                     }
@@ -455,6 +462,7 @@ fun EmergencyScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(SaathiMetrics.MinTouchTarget),
+                        shape = RoundedCornerShape(16.dp),
                     ) {
                         Text("Send SOS SMS via Messages App")
                     }
@@ -468,12 +476,14 @@ fun EmergencyScreen(
                         callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(SaathiMetrics.EmergencyButtonHeight),
+                shape = RoundedCornerShape(20.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
             ) {
-                Text("Call Emergency Services (112)")
+                Text("🚑  Call Emergency Services (112)", style = MaterialTheme.typography.titleMedium)
             }
 
             Spacer(Modifier.height(8.dp))
@@ -482,6 +492,7 @@ fun EmergencyScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(SaathiMetrics.MinTouchTarget),
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Text(if (countdown > 0) "Cancel SOS" else "Back to Home")
             }

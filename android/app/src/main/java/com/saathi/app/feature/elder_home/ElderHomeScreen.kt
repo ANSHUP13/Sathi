@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Add
@@ -63,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -668,12 +670,12 @@ fun ElderHomeScreen(
                 title = {
                     Column {
                         Text(
-                            "Namaste, ${state.displayName.ifBlank { "Friend" }}",
+                            "नमस्ते, ${state.displayName.ifBlank { "Friend" }} 🙏",
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            "Saathi Companion",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "Your Saathi is here for you",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -684,12 +686,17 @@ fun ElderHomeScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = Color.White,
+                    actionIconContentColor = Color.White,
                 ),
             )
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp,
+            ) {
                 NavigationBarItem(
                     selected = true,
                     onClick = { },
@@ -831,18 +838,30 @@ fun ElderHomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(SaathiMetrics.EmergencyButtonHeight),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = RoundedCornerShape(20.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
                     ) {
                         Icon(
                             Icons.Rounded.Mic,
                             contentDescription = null,
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(28.dp),
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "Talk to Saathi Now",
-                            style = MaterialTheme.typography.titleLarge,
-                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                "Talk to Saathi",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                            )
+                            Text(
+                                "I'm here to listen 🤗",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.8f),
+                            )
+                        }
                     }
 
                     Button(
@@ -851,15 +870,19 @@ fun ElderHomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(SaathiMetrics.EmergencyButtonHeight),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = RoundedCornerShape(20.dp),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
                     ) {
                         Icon(
                             Icons.Rounded.Warning,
                             contentDescription = null,
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(28.dp),
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Text("SOS / Urgent Help", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("SOS / Urgent Help", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text("Call emergency services", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
+                        }
                     }
                 }
             }
@@ -869,13 +892,18 @@ fun ElderHomeScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Column(
                             modifier = Modifier.padding(SaathiMetrics.CardPadding),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text("Quick Call Family", style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Call, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Quick Call Family", style = MaterialTheme.typography.titleMedium)
+                            }
                             state.careContacts.distinctBy { it.phoneE164 }.forEach { contact ->
                                 OutlinedButton(
                                     onClick = {
@@ -887,13 +915,17 @@ fun ElderHomeScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(SaathiMetrics.MinTouchTarget),
+                                    shape = RoundedCornerShape(14.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Call, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "Call ${contact.name} (${contact.relationship})" +
-                                            if (contact.isPrimary) " ★" else "",
-                                    )
+                                    Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            contact.name + if (contact.isPrimary) "  ⭐" else "",
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                        Text(contact.relationship, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }
@@ -904,24 +936,30 @@ fun ElderHomeScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Column(modifier = Modifier.padding(SaathiMetrics.CardPadding)) {
-                        Text("How are you feeling today?", style = MaterialTheme.typography.titleMedium)
+                        Text("💭  How are you feeling today?", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            listOf("Good" to 5, "Okay" to 3, "Low" to 1).forEach { (label, score) ->
+                            listOf("😊 Great" to 5, "🙂 Okay" to 3, "😔 Low" to 1).forEach { (label, score) ->
                                 OutlinedButton(
                                     onClick = { viewModel.recordQuickMood(context, score) },
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(SaathiMetrics.MinTouchTarget),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    ),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)),
                                 ) {
-                                    Text(label)
+                                    Text(label, style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }
@@ -940,15 +978,19 @@ fun ElderHomeScreen(
                             Icons.Rounded.Notifications,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text("Upcoming Reminders", style = MaterialTheme.typography.titleLarge)
                     }
-                    OutlinedButton(onClick = { showAddReminder = true }) {
+                    OutlinedButton(
+                        onClick = { showAddReminder = true },
+                        shape = RoundedCornerShape(50.dp),
+                    ) {
                         Icon(
                             Icons.Rounded.Add,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(4.dp))
                         Text("Add")

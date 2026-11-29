@@ -643,27 +643,42 @@ fun TalkToSaathiScreen(
                 containerColor = if (state.transferDetails != null) {
                     MaterialTheme.colorScheme.errorContainer
                 } else {
-                    MaterialTheme.colorScheme.primaryContainer
+                    MaterialTheme.colorScheme.primary
                 },
             ),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Saathi • Live Call", style = MaterialTheme.typography.headlineMedium)
-                    Text(timerText, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "🙏  Saathi • Live",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = if (state.transferDetails != null) MaterialTheme.colorScheme.onErrorContainer else androidx.compose.ui.graphics.Color.White,
+                    )
+                    Text(
+                        timerText,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = if (state.transferDetails != null) MaterialTheme.colorScheme.onErrorContainer else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
+                    )
                 }
-                Text(callStatusLabel, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    callStatusLabel,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (state.transferDetails != null) MaterialTheme.colorScheme.onErrorContainer else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f),
+                )
                 state.representativeName?.let { rep ->
                     Text(
                         "Human backup: $rep" + (state.representativePhoneE164?.let { " ($it)" } ?: ""),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.transferDetails != null) MaterialTheme.colorScheme.onErrorContainer else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f),
                     )
                 }
             }
@@ -775,23 +790,36 @@ fun TalkToSaathiScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(state.messages) { msg ->
-                Card(
+                val isUser = msg.isFromElder
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (msg.isFromElder) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                    ),
+                    horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            if (msg.isFromElder) "You" else "Saathi",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(msg.text, style = MaterialTheme.typography.bodyLarge)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(0.85f),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isUser) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        ),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = if (isUser) 18.dp else 4.dp,
+                            bottomEnd = if (isUser) 4.dp else 18.dp,
+                        ),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                if (isUser) "You" else "🙏 Saathi",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(msg.text, style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                 }
             }
@@ -861,6 +889,7 @@ fun TalkToSaathiScreen(
                 modifier = Modifier
                     .weight(1f)
                     .height(SaathiMetrics.EmergencyButtonHeight),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             ) {
                 Icon(
                     imageVector = if (isMuted || !hasMicPermission) Icons.Default.MicOff else Icons.Default.Mic,
@@ -876,13 +905,15 @@ fun TalkToSaathiScreen(
                 modifier = Modifier
                     .weight(1.3f)
                     .height(SaathiMetrics.EmergencyButtonHeight),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
             ) {
                 Icon(
                     imageVector = Icons.Default.CallEnd,
                     contentDescription = "Cut Call",
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("End Call", style = MaterialTheme.typography.titleLarge)
+                Text("End Call", style = MaterialTheme.typography.titleMedium)
             }
 
             OutlinedButton(
@@ -890,6 +921,7 @@ fun TalkToSaathiScreen(
                 modifier = Modifier
                     .weight(0.9f)
                     .height(SaathiMetrics.EmergencyButtonHeight),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             ) {
                 Icon(
                     imageVector = Icons.Default.Keyboard,
