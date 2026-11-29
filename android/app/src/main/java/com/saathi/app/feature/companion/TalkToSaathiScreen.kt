@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -314,8 +312,6 @@ fun TalkToSaathiScreen(
     var listenRestartTick by remember { mutableIntStateOf(0) }
     var callDurationSeconds by remember { mutableIntStateOf(0) }
     var voiceNotice by remember { mutableStateOf<String?>(null) }
-    var livePartialText by remember { mutableStateOf("") }
-    var lastTtsEndElapsedMs by remember { mutableStateOf(0L) }
     var pendingCallNumber by remember { mutableStateOf<String?>(null) }
 
     val callPermissionLauncher = rememberLauncherForActivityResult(
@@ -387,36 +383,10 @@ fun TalkToSaathiScreen(
     val ttsRef = remember { mutableStateOf<TextToSpeech?>(null) }
     val ttsReady = remember { mutableStateOf(false) }
 
-    // Enable hardware Acoustic Echo Cancellation (AEC) like a real voice call
-    DisposableEffect(context) {
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        val prevMode = audioManager?.mode ?: AudioManager.MODE_NORMAL
-        @Suppress("DEPRECATION")
-        val prevSpeaker = audioManager?.isSpeakerphoneOn ?: false
-        runCatching {
-            audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
-            @Suppress("DEPRECATION")
-            audioManager?.isSpeakerphoneOn = true
-        }
-        onDispose {
-            runCatching {
-                audioManager?.mode = prevMode
-                @Suppress("DEPRECATION")
-                audioManager?.isSpeakerphoneOn = prevSpeaker
-            }
-        }
-    }
-
     DisposableEffect(context) {
         lateinit var engine: TextToSpeech
         engine = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                engine.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         mainHandler.post { isTtsSpeaking = true }
@@ -424,7 +394,6 @@ fun TalkToSaathiScreen(
 
                     override fun onDone(utteranceId: String?) {
                         mainHandler.post {
-                            lastTtsEndElapsedMs = System.currentTimeMillis()
                             isTtsSpeaking = false
                             listenRestartTick++
                         }
@@ -433,7 +402,6 @@ fun TalkToSaathiScreen(
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
                         mainHandler.post {
-                            lastTtsEndElapsedMs = System.currentTimeMillis()
                             isTtsSpeaking = false
                             listenRestartTick++
                         }
@@ -441,7 +409,6 @@ fun TalkToSaathiScreen(
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
                         mainHandler.post {
-                            lastTtsEndElapsedMs = System.currentTimeMillis()
                             isTtsSpeaking = false
                             listenRestartTick++
                         }
@@ -471,13 +438,14 @@ fun TalkToSaathiScreen(
         }
     }
 
-    // Speak every new Saathi turn automatically while keeping the mic continuously open (hardware AEC cancels echo)
+    // Speak every new Saathi turn automatically; pause SpeechRecognizer while Saathi speaks
     LaunchedEffect(state.speechSequence, ttsReady.value) {
         val textToSpeak = state.lastSpokenText
         val engine = ttsRef.value
         if (ttsReady.value && engine != null && !textToSpeak.isNullOrBlank() && !isCallEnding) {
+            speechRecognizer?.cancel()
+            isListening = false
             isTtsSpeaking = true
-            engine.setSpeechRate(1.02f)
             val locale = Locale.forLanguageTag(state.spokenLanguage)
             val langResult = engine.setLanguage(locale)
             if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -492,10 +460,12 @@ fun TalkToSaathiScreen(
         }
     }
 
-    // Continuous full-duplex listening loop (mic stays open like a phone call)
+    // Continuous hands-free listening loop whenever call is active and Saathi is finished speaking
     val shouldListen =
         state.sessionId != null &&
             !state.needsVoiceConsent &&
+            !state.isSendingTurn &&
+            !isTtsSpeaking &&
             !isMuted &&
             !isCallEnding &&
             state.transferDetails == null &&
@@ -511,8 +481,9 @@ fun TalkToSaathiScreen(
             return@LaunchedEffect
         }
         val recognizer = speechRecognizer ?: return@LaunchedEffect
-        delay(80)
-        if (isCallEnding || isMuted || state.transferDetails != null) {
+        // Brief pause after TTS finishes so speaker echo never triggers self-transcription
+        delay(450)
+        if (isCallEnding || isTtsSpeaking || isMuted || state.isSendingTurn || state.transferDetails != null) {
             return@LaunchedEffect
         }
 
@@ -526,78 +497,45 @@ fun TalkToSaathiScreen(
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
 
-            override fun onEndOfSpeech() {}
+            override fun onEndOfSpeech() {
+                isListening = false
+            }
 
             override fun onError(error: Int) {
-                livePartialText = ""
-                if (!isCallEnding && !isMuted && state.transferDetails == null) {
+                isListening = false
+                if (!isCallEnding && !isMuted && !isTtsSpeaking && !state.isSendingTurn && state.transferDetails == null) {
                     if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                        isListening = false
                         hasMicPermission = false
                         voiceNotice = "Microphone permission needed for live voice."
                     } else {
-                        val restartDelayMs = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 450L else 100L
-                        mainHandler.postDelayed({ listenRestartTick++ }, restartDelayMs)
+                        // Automatically keep listening through pauses/no-match like a live phone call
+                        mainHandler.postDelayed({ listenRestartTick++ }, 450)
                     }
-                } else {
-                    isListening = false
                 }
             }
 
             override fun onResults(results: Bundle?) {
-                livePartialText = ""
+                isListening = false
                 val spoken = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                 if (!spoken.isNullOrBlank()) {
-                    if (isTtsSpeaking && isLikelyEchoOfSaathi(spoken, state.lastSpokenText)) {
-                        if (!isCallEnding && !isMuted && state.transferDetails == null) {
-                            listenRestartTick++
-                        }
-                        return
-                    }
-                    if (isTtsSpeaking) {
-                        runCatching { ttsRef.value?.stop() }
-                        isTtsSpeaking = false
-                    }
                     viewModel.sendUserQuery(spoken)
-                }
-                if (!isCallEnding && !isMuted && state.transferDetails == null) {
+                } else if (!isCallEnding && !isMuted && state.transferDetails == null) {
                     listenRestartTick++
-                } else {
-                    isListening = false
                 }
             }
 
-            override fun onPartialResults(partialResults: Bundle?) {
-                val partial = partialResults
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.trim()
-                    .orEmpty()
-                if (partial.isBlank()) return
-                if (isTtsSpeaking) {
-                    val wordCount = partial.split(Regex("\\s+")).count { it.isNotBlank() }
-                    if (wordCount >= 2 && !isLikelyEchoOfSaathi(partial, state.lastSpokenText)) {
-                        runCatching { ttsRef.value?.stop() }
-                        isTtsSpeaking = false
-                        livePartialText = partial
-                    }
-                } else {
-                    livePartialText = partial
-                }
-            }
-
+            override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, state.language)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 15000L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2200L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
         }
         isListening = true
         runCatching { recognizer.startListening(intent) }.onFailure {
@@ -889,37 +827,6 @@ fun TalkToSaathiScreen(
                     }
                 }
             }
-            if (livePartialText.isNotBlank()) {
-                item(key = "live_partial_bubble") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(0.85f),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                            ),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                                topStart = 18.dp,
-                                topEnd = 18.dp,
-                                bottomStart = 18.dp,
-                                bottomEnd = 4.dp,
-                            ),
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(
-                                    "You (speaking...)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(livePartialText, style = MaterialTheme.typography.bodyLarge)
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         state.errorMessage?.let { err ->
@@ -1029,57 +936,4 @@ fun TalkToSaathiScreen(
             }
         }
     }
-}
-
-private fun normalizePhonetic(input: String): String {
-    val devanagariMap = mapOf(
-        'अ' to "a", 'आ' to "a", 'इ' to "i", 'ई' to "i", 'उ' to "u", 'ऊ' to "u",
-        'ए' to "e", 'ऐ' to "ai", 'ओ' to "o", 'औ' to "au", 'ऋ' to "ri",
-        'ा' to "a", 'ि' to "i", 'ी' to "i", 'ु' to "u", 'ू' to "u",
-        'े' to "e", 'ै' to "ai", 'ो' to "o", 'ौ' to "au", 'ं' to "n", 'ँ' to "n", 'ः' to "h",
-        'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh",
-        'च' to "ch", 'छ' to "chh", 'ज' to "j", 'झ' to "jh",
-        'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n",
-        'त' to "t", 'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n",
-        'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m",
-        'य' to "y", 'र' to "r", 'ल' to "l", 'व' to "v",
-        'श' to "sh", 'ष' to "sh", 'स' to "s", 'ह' to "h",
-        'ड़' to "d", 'ढ़' to "dh", 'ज़' to "z", 'फ़' to "f", 'क़' to "k", 'ख़' to "kh", 'ग़' to "g",
-        '्' to "",
-    )
-    val sb = StringBuilder(input.length)
-    for (ch in input.lowercase(Locale.ROOT)) {
-        val mapped = devanagariMap[ch]
-        if (mapped != null) {
-            sb.append(mapped)
-        } else if (ch.isLetterOrDigit() || ch.isWhitespace()) {
-            sb.append(ch)
-        } else {
-            sb.append(' ')
-        }
-    }
-    return sb.toString()
-        .replace("aa", "a")
-        .replace("ee", "i")
-        .replace("oo", "u")
-        .replace("sh", "s")
-        .replace("w", "v")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-}
-
-private fun isLikelyEchoOfSaathi(spoken: String, saathiText: String?): Boolean {
-    if (saathiText.isNullOrBlank()) return false
-    val normSpoken = normalizePhonetic(spoken)
-    val normSaathi = normalizePhonetic(saathiText)
-    if (normSpoken.isBlank() || normSaathi.isBlank()) return false
-    if (normSaathi.contains(normSpoken)) return true
-    val spokenWords = normSpoken.split(" ").filter { it.length > 1 }
-    if (spokenWords.isEmpty()) return true
-    val saathiWords = normSaathi.split(" ").toSet()
-    val overlap = spokenWords.count { sw ->
-        sw in saathiWords || saathiWords.any { it.startsWith(sw) || sw.startsWith(it) }
-    }
-    // If >= 40% of spoken words match what Saathi is saying, treat it as speaker echo
-    return overlap * 10 >= spokenWords.size * 4
 }
