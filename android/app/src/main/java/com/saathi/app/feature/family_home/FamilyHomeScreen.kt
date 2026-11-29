@@ -1466,9 +1466,14 @@ fun FamilyHomeScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(routine.title, style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        routine.category.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                        routine.category.replace('_', ' ').replaceFirstChar { it.uppercase() } +
+                                            if (routine.completedToday) " • ✓ Done today" else "",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (routine.completedToday) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                     )
                                 }
                                 IconButton(onClick = { editingRoutine = routine }) {

@@ -1,6 +1,7 @@
 import uuid
 from datetime import date, datetime, time
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, Response, status
 from pydantic import BaseModel, Field
@@ -15,6 +16,7 @@ from app.infrastructure.database.models import (
     RoutineCategory,
     RoutineCompletion,
     RoutineCompletionStatus,
+    UserProfile,
 )
 from app.infrastructure.database.session import get_db
 
@@ -44,6 +46,7 @@ class RoutineResponse(BaseModel):
     preferred_time_local: time | None
     frequency: str
     is_active: bool
+    completed_today: bool = False
 
 
 class RoutineListResponse(BaseModel):
@@ -66,7 +69,7 @@ class RoutineCompletionResponse(BaseModel):
     recorded_at: datetime
 
 
-def _serialize_routine(row: Routine) -> RoutineResponse:
+def _serialize_routine(row: Routine, *, completed_today: bool = False) -> RoutineResponse:
     return RoutineResponse(
         id=row.id,
         elder_user_id=row.elder_user_id,
@@ -75,6 +78,7 @@ def _serialize_routine(row: Routine) -> RoutineResponse:
         preferred_time_local=row.preferred_time_local,
         frequency=row.frequency,
         is_active=row.is_active,
+        completed_today=completed_today,
     )
 
 
@@ -83,13 +87,35 @@ async def list_routines(
     access: ElderAccessContext = Depends(resolve_elder_access),
     db: AsyncSession = Depends(get_db),
 ) -> RoutineListResponse:
+    profile = await db.get(UserProfile, access.elder_id)
+    try:
+        tz = ZoneInfo((profile.timezone if profile else None) or "Asia/Kolkata")
+    except Exception:  # noqa: BLE001
+        tz = ZoneInfo("Asia/Kolkata")
+    today_local = datetime.now(tz).date()
+
     stmt = (
         select(Routine)
         .where(Routine.elder_user_id == access.elder_id, Routine.is_active.is_(True))
         .order_by(Routine.created_at.asc())
     )
     rows = list((await db.execute(stmt)).scalars().all())
-    return RoutineListResponse(items=[_serialize_routine(r) for r in rows])
+    completed_ids = set(
+        (
+            await db.execute(
+                select(RoutineCompletion.routine_id).where(
+                    RoutineCompletion.elder_user_id == access.elder_id,
+                    RoutineCompletion.completion_date == today_local,
+                    RoutineCompletion.status == RoutineCompletionStatus.COMPLETED,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return RoutineListResponse(
+        items=[_serialize_routine(r, completed_today=(r.id in completed_ids)) for r in rows]
+    )
 
 
 @router.post("", response_model=RoutineResponse, status_code=status.HTTP_201_CREATED)

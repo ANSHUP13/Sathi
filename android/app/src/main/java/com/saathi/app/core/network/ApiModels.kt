@@ -179,6 +179,7 @@ data class RoutineDto(
     val title: String,
     val category: String,
     @SerialName("is_active") val isActive: Boolean,
+    @SerialName("completed_today") val completedToday: Boolean = false,
 )
 
 @Serializable

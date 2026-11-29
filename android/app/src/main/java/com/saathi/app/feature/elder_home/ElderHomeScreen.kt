@@ -210,7 +210,12 @@ class ElderHomeViewModel @Inject constructor(
                     }
                     careContactDao.replaceForElder(elderId, contacts)
 
-                    routinesFlow.value = routinesDef.await()
+                    val fetchedRoutines = routinesDef.await()
+                    routinesFlow.value = fetchedRoutines
+                    completedRoutinesFlow.value = fetchedRoutines
+                        .filter { it.completedToday }
+                        .map { it.id }
+                        .toSet()
                 }
             } catch (_: Exception) {
                 // Offline mode: cached Room rows remain visible
@@ -998,7 +1003,8 @@ fun ElderHomeScreen(
                 }
             }
 
-            if (state.reminders.isEmpty()) {
+            val upcomingReminders = state.reminders.filter { it.status != "completed" }
+            if (upcomingReminders.isEmpty()) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -1025,7 +1031,7 @@ fun ElderHomeScreen(
                     }
                 }
             } else {
-                items(state.reminders, key = { it.id }) { rem ->
+                items(upcomingReminders, key = { it.id }) { rem ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
