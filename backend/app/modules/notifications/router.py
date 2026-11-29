@@ -1,5 +1,6 @@
 import uuid
 from datetime import UTC, datetime, time
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
@@ -24,6 +25,7 @@ class NotificationResponse(BaseModel):
     body: str
     delivery_status: str
     acknowledged_at: datetime | None
+    payload_json: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
 
 
@@ -57,6 +59,7 @@ def _serialize(row: Notification) -> NotificationResponse:
         body=row.body,
         delivery_status=row.delivery_status.value,
         acknowledged_at=row.acknowledged_at,
+        payload_json=dict(row.payload_json or {}),
         created_at=row.created_at,
     )
 

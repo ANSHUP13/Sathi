@@ -174,17 +174,15 @@ class EmergencyViewModel @Inject constructor(
             val (phone, name) = refreshPrimaryContact()
             val elderName = session.displayName.ifBlank { "Saathi Elder" }
 
-            var serverLiveDispatched = false
+            var serverAlertDispatched = false
             val backendOk = try {
                 val res = apiService.triggerEmergency(elderId, "sos_${UUID.randomUUID()}")
-                serverLiveDispatched = res.dispatches.any { it.isLiveDispatch }
+                serverAlertDispatched = true
                 _uiState.value = _uiState.value.copy(
                     triggeredEventId = res.id,
-                    statusText = if (serverLiveDispatched) {
-                        "Automatic SOS alert sent to ${name ?: phone ?: "your care contact"}!"
-                    } else {
-                        "Emergency alert recorded (${res.status})."
-                    },
+                    statusText = "🚨 SOS alert sent to ${name ?: "your caretaker"}'s Saathi app!",
+                    smsStatusText = "Sending Saathi app alert (3 retries), then an automatic Saathi call if unacknowledged.",
+                    smsFailed = false,
                     offlineFallbackRequired = false,
                 )
                 true
@@ -196,11 +194,7 @@ class EmergencyViewModel @Inject constructor(
                 false
             }
 
-            if (serverLiveDispatched) {
-                _uiState.value = _uiState.value.copy(
-                    smsStatusText = "Delivered via Saathi messaging gateway.",
-                    smsFailed = false,
-                )
+            if (serverAlertDispatched) {
                 return@launch
             }
 

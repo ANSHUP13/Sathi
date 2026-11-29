@@ -14,12 +14,15 @@ from app.core.permissions import ElderAccessContext, is_consent_granted
 from app.infrastructure.database.models import (
     AuditLog,
     CareContact,
+    CareRelationship,
+    CareRelationshipStatus,
     ConsentType,
     EmergencyDispatch,
     EmergencyEvent,
     EmergencyStatus,
     EmergencyTriggerType,
     HealthProfile,
+    Notification,
     NotificationChannel,
     NotificationStatus,
     User,
@@ -137,6 +140,50 @@ async def _dispatch_to_tier(
         )
         db.add(dispatch)
         created.append(dispatch)
+
+    # Create in-app Saathi SOS alert notifications for all linked caretakers (3-retry + in-app call escalation)
+    notified_caretaker_ids: set[uuid.UUID] = {
+        c.linked_user_id for c in targets if c.linked_user_id is not None
+    }
+    if tier == 1:
+        active_rel_caretakers = (
+            await db.execute(
+                select(CareRelationship.caretaker_user_id).where(
+                    CareRelationship.elder_user_id == event.elder_user_id,
+                    CareRelationship.status == CareRelationshipStatus.ACTIVE,
+                )
+            )
+        ).scalars().all()
+        notified_caretaker_ids.update(active_rel_caretakers)
+
+    sos_msg_parts = [f"{elder_name} triggered an SOS alert and needs urgent help."]
+    if elder_phone:
+        sos_msg_parts.append(f"Phone: {elder_phone}.")
+    if context_summary:
+        sos_msg_parts.append(context_summary[:200])
+    sos_body = " ".join(sos_msg_parts)
+
+    for caretaker_uid in notified_caretaker_ids:
+        db.add(
+            Notification(
+                user_id=caretaker_uid,
+                elder_user_id=event.elder_user_id,
+                notification_type="sos_alert",
+                channel=NotificationChannel.PUSH,
+                title=f"🚨 SOS Alert: {elder_name}",
+                body=sos_body,
+                delivery_status=NotificationStatus.SENT,
+                sent_at=now,
+                payload_json={
+                    "emergency_event_id": str(event.id),
+                    "elder_user_id": str(event.elder_user_id),
+                    "elder_name": elder_name,
+                    "elder_phone": elder_phone,
+                    "tier": tier,
+                    "max_retries": 3,
+                },
+            )
+        )
 
     db.add(
         AuditLog(
@@ -290,6 +337,28 @@ async def escalate_unacknowledged_emergency(
     return event.status
 
 
+async def _acknowledge_sos_notifications(
+    db: AsyncSession, event_id: uuid.UUID, ack_at: datetime
+) -> None:
+    rows = list(
+        (
+            await db.execute(
+                select(Notification).where(
+                    Notification.notification_type == "sos_alert",
+                    Notification.acknowledged_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    event_id_str = str(event_id)
+    for row in rows:
+        if str((row.payload_json or {}).get("emergency_event_id") or "") == event_id_str:
+            row.acknowledged_at = ack_at
+            row.delivery_status = NotificationStatus.ACKNOWLEDGED
+
+
 async def acknowledge_emergency(
     db: AsyncSession, access: ElderAccessContext, event_id: uuid.UUID
 ) -> dict[str, Any]:
@@ -324,6 +393,7 @@ async def acknowledge_emergency(
         if d.caretaker_user_id == access.actor.user_id and d.acknowledged_at is None:
             d.acknowledged_at = now
 
+    await _acknowledge_sos_notifications(db, event.id, now)
     await db.commit()
     await db.refresh(event)
     return serialize_emergency(event, dispatches)
@@ -348,6 +418,7 @@ async def resolve_emergency(
     event.resolved_by_user_id = access.actor.user_id
     event.resolved_at = datetime.now(UTC)
     event.resolution_note = resolution_note
+    await _acknowledge_sos_notifications(db, event.id, event.resolved_at)
     await db.commit()
     await db.refresh(event)
     dispatches = list(

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.saathi.app.MainActivity
+import com.saathi.app.feature.emergency.SosAlertEscalationScheduler
 import com.saathi.app.feature.reminders.ReminderAlarmScheduler
 import com.saathi.app.ui.theme.SaathiTheme
 
@@ -46,6 +47,11 @@ class IncomingSaathiCallActivity : ComponentActivity() {
         const val EXTRA_CALL_SUBTITLE = "extra_call_subtitle"
         const val EXTRA_REMINDER_TITLE = "extra_reminder_title"
         const val EXTRA_REMINDER_ID = "extra_reminder_id"
+        const val EXTRA_SOS_EVENT_ID = "extra_sos_event_id"
+        const val EXTRA_SOS_ELDER_ID = "extra_sos_elder_id"
+        const val EXTRA_SOS_NOTIF_ID = "extra_sos_notif_id"
+        const val EXTRA_SOS_ELDER_NAME = "extra_sos_elder_name"
+        const val EXTRA_SOS_ELDER_PHONE = "extra_sos_elder_phone"
     }
 
     private var ringtone: Ringtone? = null
@@ -73,6 +79,9 @@ class IncomingSaathiCallActivity : ComponentActivity() {
             ?: "3-Hour Wellness Check-In\nTabiyat, Dawa aur Khana poochhne ke liye"
         val reminderTitle = intent?.getStringExtra(EXTRA_REMINDER_TITLE)
         val reminderId = intent?.getStringExtra(EXTRA_REMINDER_ID)
+        val sosEventId = intent?.getStringExtra(EXTRA_SOS_EVENT_ID)
+        val sosElderId = intent?.getStringExtra(EXTRA_SOS_ELDER_ID)
+        val sosNotifId = intent?.getStringExtra(EXTRA_SOS_NOTIF_ID)
 
         startRingtone()
 
@@ -83,9 +92,16 @@ class IncomingSaathiCallActivity : ComponentActivity() {
                     subtitle = subtitle,
                     onAnswer = {
                         stopRingtone()
+                        if (!sosEventId.isNullOrBlank()) {
+                            SosAlertEscalationScheduler.clearAndCancel(this)
+                        }
                         val openIntent = Intent(this, MainActivity::class.java).apply {
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                            if (!reminderTitle.isNullOrBlank()) {
+                            if (!sosEventId.isNullOrBlank()) {
+                                putExtra(MainActivity.EXTRA_ACK_SOS_EVENT_ID, sosEventId)
+                                putExtra(MainActivity.EXTRA_ACK_SOS_ELDER_ID, sosElderId ?: "")
+                                putExtra(MainActivity.EXTRA_ACK_SOS_NOTIF_ID, sosNotifId ?: "")
+                            } else if (!reminderTitle.isNullOrBlank()) {
                                 putExtra(MainActivity.EXTRA_REMINDER_CALL_TITLE, reminderTitle)
                             } else {
                                 putExtra(MainActivity.EXTRA_OPEN_PROACTIVE_CHECKIN, true)

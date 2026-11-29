@@ -465,6 +465,8 @@ data class NotificationDto(
     @SerialName("notification_type") val notificationType: String,
     val title: String,
     val body: String,
+    @SerialName("acknowledged_at") val acknowledgedAt: String? = null,
+    @SerialName("payload_json") val payloadJson: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap(),
     @SerialName("created_at") val createdAt: String,
 )
 

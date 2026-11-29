@@ -235,6 +235,9 @@ interface SaathiApiService {
     @GET("notifications")
     suspend fun listNotifications(@Query("limit") limit: Int = 20): NotificationPageResponse
 
+    @POST("notifications/{id}/acknowledge")
+    suspend fun acknowledgeNotification(@Path("id") notificationId: String): NotificationDto
+
     @GET("elders/{elderId}/conversations")
     suspend fun listConversations(
         @Path("elderId") elderId: String,

@@ -48,6 +48,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".feature.emergency.SosEscalationReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".feature.reminders.ReminderAlarmReceiver"
             android:exported="false" />
 
