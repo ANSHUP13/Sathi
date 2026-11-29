@@ -23,6 +23,7 @@ import androidx.navigation.navArgument
 import com.saathi.app.core.datastore.SessionStore
 import com.saathi.app.core.datastore.UserSession
 import com.saathi.app.core.network.SaathiApiService
+import com.saathi.app.core.sync.SaathiBackgroundMonitorService
 import com.saathi.app.feature.auth.AuthScreen
 import com.saathi.app.feature.companion.CheckinCallScheduler
 import com.saathi.app.feature.companion.TalkToSaathiScreen
@@ -187,6 +188,11 @@ fun SaathiRoot(
     }
 
     LaunchedEffect(session.accessToken, session.accountType) {
+        if (!session.accessToken.isNullOrBlank()) {
+            SaathiBackgroundMonitorService.start(context)
+        } else {
+            SaathiBackgroundMonitorService.stop(context)
+        }
         if (!session.accessToken.isNullOrBlank() && session.accountType == "caretaker") {
             while (true) {
                 sessionViewModel.pollCaretakerSosAlerts(context)

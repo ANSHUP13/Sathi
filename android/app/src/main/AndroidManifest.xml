@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
@@ -50,6 +52,11 @@
         <receiver
             android:name=".feature.emergency.SosEscalationReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".core.sync.SaathiBackgroundMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <receiver
             android:name=".feature.reminders.ReminderAlarmReceiver"
