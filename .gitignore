@@ -43,6 +43,7 @@ docker-compose.override.yml
 # ── Android ───────────────────────────────────────────────────────────────────
 *.iml
 .gradle/
+android/.kotlin/
 local.properties
 android/.idea/
 android/app/.idea/
