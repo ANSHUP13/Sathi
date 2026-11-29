@@ -27,13 +27,15 @@ object SosAlertEscalationScheduler {
     private const val KEY_ELDER_PHONE = "active_elder_phone"
     private const val KEY_BODY = "active_body"
     private const val KEY_ATTEMPT = "attempt_count"
+    private const val KEY_NEXT_STEP_AT = "next_step_at_ms"
+    private const val KEY_CALL_LAUNCHED = "call_launched"
 
     private const val CHANNEL_SOS_ALERT = "saathi_sos_alert_channel"
     private const val CHANNEL_SOS_CALL = "saathi_sos_call_channel"
     private const val SOS_NOTIF_ID = 91101
     private const val SOS_CALL_NOTIF_ID = 91102
     private const val ALARM_REQUEST_CODE = 91103
-    private const val RETRY_DELAY_MS = 20_000L
+    private const val RETRY_DELAY_MS = 120_000L // 2 minutes between retries
     private const val MAX_RETRIES = 3
 
     fun onActiveSosDetected(
@@ -47,9 +49,11 @@ object SosAlertEscalationScheduler {
     ) {
         val prefs = context.getSharedPreferences(PREFS_SOS, Context.MODE_PRIVATE)
         if (prefs.getString(KEY_EVENT_ID, null) == eventId) {
-            // Already tracking retries / call escalation for this SOS event
+            // Already tracking this SOS event; check if the 2-minute timer has elapsed
+            checkElapsedAndEscalateIfDue(context)
             return
         }
+        val nextStepAt = System.currentTimeMillis() + RETRY_DELAY_MS
         prefs.edit()
             .putString(KEY_EVENT_ID, eventId)
             .putString(KEY_NOTIF_ID, notifId)
@@ -58,6 +62,8 @@ object SosAlertEscalationScheduler {
             .putString(KEY_ELDER_PHONE, elderPhone ?: "")
             .putString(KEY_BODY, body)
             .putInt(KEY_ATTEMPT, 1)
+            .putLong(KEY_NEXT_STEP_AT, nextStepAt)
+            .putBoolean(KEY_CALL_LAUNCHED, false)
             .apply()
 
         postSosAlertNotification(
@@ -69,12 +75,23 @@ object SosAlertEscalationScheduler {
             elderId = elderId,
             notifId = notifId,
         )
-        scheduleNextStep(context)
+        scheduleNextStep(context, nextStepAt)
+    }
+
+    fun checkElapsedAndEscalateIfDue(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_SOS, Context.MODE_PRIVATE)
+        prefs.getString(KEY_EVENT_ID, null) ?: return
+        if (prefs.getBoolean(KEY_CALL_LAUNCHED, false)) return
+        val nextStepAt = prefs.getLong(KEY_NEXT_STEP_AT, Long.MAX_VALUE)
+        if (System.currentTimeMillis() >= nextStepAt) {
+            handleEscalationTick(context)
+        }
     }
 
     fun handleEscalationTick(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_SOS, Context.MODE_PRIVATE)
         val eventId = prefs.getString(KEY_EVENT_ID, null) ?: return
+        if (prefs.getBoolean(KEY_CALL_LAUNCHED, false)) return
         val notifId = prefs.getString(KEY_NOTIF_ID, null) ?: return
         val elderId = prefs.getString(KEY_ELDER_ID, null) ?: return
         val elderName = prefs.getString(KEY_ELDER_NAME, null) ?: "Saathi Elder"
@@ -84,7 +101,11 @@ object SosAlertEscalationScheduler {
 
         if (currentAttempt < MAX_RETRIES) {
             val nextAttempt = currentAttempt + 1
-            prefs.edit().putInt(KEY_ATTEMPT, nextAttempt).apply()
+            val nextStepAt = System.currentTimeMillis() + RETRY_DELAY_MS
+            prefs.edit()
+                .putInt(KEY_ATTEMPT, nextAttempt)
+                .putLong(KEY_NEXT_STEP_AT, nextStepAt)
+                .apply()
             postSosAlertNotification(
                 context = context,
                 attempt = nextAttempt,
@@ -94,9 +115,10 @@ object SosAlertEscalationScheduler {
                 elderId = elderId,
                 notifId = notifId,
             )
-            scheduleNextStep(context)
+            scheduleNextStep(context, nextStepAt)
         } else {
-            // 3 alert retries unacknowledged -> escalate to in-app Saathi SOS Call
+            // All 3 alert retries unacknowledged -> escalate to in-app Saathi SOS Call
+            prefs.edit().putBoolean(KEY_CALL_LAUNCHED, true).apply()
             launchSosInAppCall(
                 context = context,
                 eventId = eventId,
@@ -127,7 +149,7 @@ object SosAlertEscalationScheduler {
         mgr.cancel(SOS_CALL_NOTIF_ID)
     }
 
-    private fun scheduleNextStep(context: Context) {
+    private fun scheduleNextStep(context: Context, triggerAtMs: Long) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, SosEscalationReceiver::class.java)
         val pending = PendingIntent.getBroadcast(
@@ -136,12 +158,21 @@ object SosAlertEscalationScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val triggerAt = System.currentTimeMillis() + RETRY_DELAY_MS
+        val showIntent = PendingIntent.getActivity(
+            context,
+            ALARM_REQUEST_CODE + 1,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        // setAlarmClock is reliable even in Doze without requiring SCHEDULE_EXACT_ALARM grant
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-            } else {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+            alarmManager.setAlarmClock(
+                AlarmManager.AlarmClockInfo(triggerAtMs, showIntent),
+                pending,
+            )
+        }.onFailure {
+            runCatching {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pending)
             }
         }
     }
@@ -209,6 +240,10 @@ object SosAlertEscalationScheduler {
         ensureChannel(context, CHANNEL_SOS_ALERT, "Saathi SOS Alerts", isCall = false)
         if (!hasNotifyPerm(context)) return
 
+        val mgr = NotificationManagerCompat.from(context)
+        // Cancel previous attempt so sound, vibration, and heads-up alert fire freshly on each retry
+        mgr.cancel(SOS_NOTIF_ID)
+
         val ackPending = buildAckPendingIntent(context, eventId, elderId, notifId)
         val notification = NotificationCompat.Builder(context, CHANNEL_SOS_ALERT)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
@@ -217,13 +252,14 @@ object SosAlertEscalationScheduler {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setOnlyAlertOnce(false)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(ackPending)
             .addAction(0, "Acknowledge SOS", ackPending)
             .build()
 
-        NotificationManagerCompat.from(context).notify(SOS_NOTIF_ID, notification)
+        mgr.notify(SOS_NOTIF_ID, notification)
     }
 
     @SuppressLint("MissingPermission")
@@ -264,6 +300,7 @@ object SosAlertEscalationScheduler {
                 .setContentText("Tap to answer and acknowledge SOS emergency")
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setOnlyAlertOnce(false)
                 .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
                 .setAutoCancel(true)
                 .addAction(0, "Acknowledge", ackPending)
