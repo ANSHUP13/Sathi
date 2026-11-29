@@ -240,6 +240,15 @@ async def google_auth(
             raise AppError(
                 status.HTTP_404_NOT_FOUND, "RESOURCE_NOT_FOUND", "User profile missing."
             )
+        prefs = dict(profile.preferences_json or {})
+        if (
+            user.account_type == AccountType.ELDER
+            and not bool(prefs.get("setup_completed", False))
+            and payload.account_type == AccountType.CARETAKER.value
+        ):
+            user.account_type = AccountType.CARETAKER
+            prefs["setup_completed"] = True
+            profile.preferences_json = prefs
         tokens = await _issue_session_tokens(
             db, user, profile, payload.device_id, is_new_user=False
         )
