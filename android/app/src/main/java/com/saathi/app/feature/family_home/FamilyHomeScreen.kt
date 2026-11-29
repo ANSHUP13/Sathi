@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,11 +27,14 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -52,6 +57,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -838,7 +845,16 @@ fun FamilyHomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Family Care Dashboard", style = MaterialTheme.typography.titleLarge) },
+                title = {
+                    Column {
+                        Text("Family Care Dashboard", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Caring for your loved ones",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                    }
+                },
                 actions = {
                     IconButton(onClick = { viewModel.refresh() }) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
@@ -848,7 +864,9 @@ fun FamilyHomeScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = Color.White,
+                    actionIconContentColor = Color.White,
                 ),
             )
         },
@@ -883,7 +901,8 @@ fun FamilyHomeScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Column(modifier = Modifier.padding(SaathiMetrics.CardPadding)) {
                         Row(
@@ -903,11 +922,14 @@ fun FamilyHomeScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                             }
-                            TextButton(onClick = { showLinkElder = true }) {
+                            OutlinedButton(
+                                onClick = { showLinkElder = true },
+                                shape = RoundedCornerShape(50.dp),
+                            ) {
                                 Icon(
                                     Icons.Rounded.Add,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text("Link Elder")
@@ -923,7 +945,10 @@ fun FamilyHomeScreen(
                             Spacer(Modifier.height(10.dp))
                             Button(
                                 onClick = { showLinkElder = true },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(SaathiMetrics.MinTouchTarget),
+                                shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
@@ -938,6 +963,7 @@ fun FamilyHomeScreen(
                                         label = {
                                             Text("${elder.elderName} (${elder.relationship})")
                                         },
+                                        shape = RoundedCornerShape(50.dp),
                                     )
                                 }
                             }
@@ -1068,19 +1094,24 @@ fun FamilyHomeScreen(
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        OutlinedButton(
+                        Button(
                             onClick = onOpenConversations,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(SaathiMetrics.MinTouchTarget),
+                            shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Chats")
+                            Spacer(Modifier.width(8.dp))
+                            Text("Chats", style = MaterialTheme.typography.labelLarge)
                         }
-                        OutlinedButton(
+                        Button(
                             onClick = {
                                 if (state.linkedElders.size > 1) {
                                     showCheckinElderPicker = true
@@ -1091,10 +1122,15 @@ fun FamilyHomeScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(SaathiMetrics.MinTouchTarget),
+                            shape = RoundedCornerShape(SaathiMetrics.ButtonRadius),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
                         ) {
                             Icon(Icons.Rounded.Call, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("AI Check-In")
+                            Spacer(Modifier.width(8.dp))
+                            Text("AI Check-In", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -1104,45 +1140,76 @@ fun FamilyHomeScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
-                        Column(modifier = Modifier.padding(SaathiMetrics.CardPadding)) {
+                        Column(
+                            modifier = Modifier.padding(SaathiMetrics.CardPadding),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Elder Profile & Health", style = MaterialTheme.typography.titleMedium)
-                                TextButton(onClick = { showEditDetails = true }) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Rounded.Favorite,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Elder Profile & Health", style = MaterialTheme.typography.titleMedium)
+                                }
+                                OutlinedButton(
+                                    onClick = { showEditDetails = true },
+                                    shape = RoundedCornerShape(50.dp),
+                                ) {
                                     Icon(
                                         Icons.Rounded.Edit,
                                         contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(16.dp),
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Edit / Add")
+                                    Text("Edit")
                                 }
                             }
                             val d = state.elderDetails
                             if (d != null) {
-                                Text("Name: ${d.displayName}${d.age?.let { ", Age $it" } ?: ""}")
-                                if (!d.city.isNullOrBlank()) Text("City: ${d.city}")
-                                Text("Language: ${d.preferredLanguage}")
+                                Text(
+                                    "${d.displayName}${d.age?.let { " • Age $it" } ?: ""}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                if (!d.city.isNullOrBlank()) {
+                                    Text(
+                                        "📍 ${d.city} • Language: ${d.preferredLanguage}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    Text(
+                                        "Language: ${d.preferredLanguage}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 if (d.medicalConditions.isNotEmpty()) {
-                                    Text("Conditions: ${d.medicalConditions.joinToString(", ")}")
+                                    Text("🩺 Conditions: ${d.medicalConditions.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
                                 }
                                 if (d.allergies.isNotEmpty()) {
-                                    Text("Allergies: ${d.allergies.joinToString(", ")}")
+                                    Text("⚠️ Allergies: ${d.allergies.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
                                 }
                                 if (!d.preferredHospitalName.isNullOrBlank()) {
-                                    Text("Hospital: ${d.preferredHospitalName}")
+                                    Text("🏥 Hospital: ${d.preferredHospitalName}", style = MaterialTheme.typography.bodyMedium)
                                 }
                                 if (!d.healthNotes.isNullOrBlank()) {
-                                    Text("Notes: ${d.healthNotes}")
+                                    Text("📝 Notes: ${d.healthNotes}", style = MaterialTheme.typography.bodyMedium)
                                 }
                             } else {
                                 Text(
-                                    "Tap Edit / Add to update elder details & medical info.",
+                                    "Tap Edit to update elder details & medical info.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1156,27 +1223,48 @@ fun FamilyHomeScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Column(modifier = Modifier.padding(SaathiMetrics.CardPadding)) {
-                            Text("7-Day Wellness Summary", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(10.dp))
+                            Text("💚  7-Day Wellness Summary", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(12.dp))
                             if (state.summary != null) {
                                 val s = state.summary!!
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    WellnessStatTile("Check-ins", "${s.checkinCount}", Modifier.weight(1f))
-                                    WellnessStatTile("Trend", s.trendDirection, Modifier.weight(1f))
+                                    WellnessStatTile(
+                                        label = "Check-ins",
+                                        value = "${s.checkinCount}",
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    WellnessStatTile(
+                                        label = "Trend",
+                                        value = s.trendDirection.replaceFirstChar { it.uppercase() },
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(10.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    WellnessStatTile("Avg Mood", "${s.avgMood ?: "-"}", Modifier.weight(1f))
-                                    WellnessStatTile("Avg Energy", "${s.avgEnergy ?: "-"}", Modifier.weight(1f))
+                                    WellnessStatTile(
+                                        label = "Avg Mood",
+                                        value = "${s.avgMood ?: "-"}",
+                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    WellnessStatTile(
+                                        label = "Avg Energy",
+                                        value = "${s.avgEnergy ?: "-"}",
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
                             } else {
                                 Text(
@@ -1205,11 +1293,14 @@ fun FamilyHomeScreen(
                             Spacer(Modifier.width(8.dp))
                             Text("Elder Reminders", style = MaterialTheme.typography.titleLarge)
                         }
-                        OutlinedButton(onClick = { showAddReminder = true }) {
+                        OutlinedButton(
+                            onClick = { showAddReminder = true },
+                            shape = RoundedCornerShape(50.dp),
+                        ) {
                             Icon(
                                 Icons.Rounded.Add,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.width(4.dp))
                             Text("Set Reminder")
@@ -1318,12 +1409,23 @@ fun FamilyHomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Daily Routines", style = MaterialTheme.typography.titleLarge)
-                        OutlinedButton(onClick = { showAddRoutine = true }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Daily Routines", style = MaterialTheme.typography.titleLarge)
+                        }
+                        OutlinedButton(
+                            onClick = { showAddRoutine = true },
+                            shape = RoundedCornerShape(50.dp),
+                        ) {
                             Icon(
                                 Icons.Rounded.Add,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.width(4.dp))
                             Text("Add Routine")
@@ -1391,12 +1493,23 @@ fun FamilyHomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Emergency Contacts (${state.careContacts.size})", style = MaterialTheme.typography.titleLarge)
-                        OutlinedButton(onClick = { showAddContact = true }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Emergency Contacts (${state.careContacts.size})", style = MaterialTheme.typography.titleLarge)
+                        }
+                        OutlinedButton(
+                            onClick = { showAddContact = true },
+                            shape = RoundedCornerShape(50.dp),
+                        ) {
                             Icon(
                                 Icons.Rounded.Add,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.width(4.dp))
                             Text("Add Contact")
@@ -1646,19 +1759,29 @@ private fun EditElderDetailsDialog(
 }
 
 @Composable
-private fun WellnessStatTile(label: String, value: String, modifier: Modifier = Modifier) {
+private fun WellnessStatTile(
+    label: String,
+    value: String,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    modifier: Modifier = Modifier,
+) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        shape = RoundedCornerShape(16.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(2.dp))
-            Text(value, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 }

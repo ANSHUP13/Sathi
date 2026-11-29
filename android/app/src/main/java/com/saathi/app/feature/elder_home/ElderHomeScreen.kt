@@ -676,7 +676,7 @@ fun ElderHomeScreen(
                         Text(
                             "Your Saathi is here for you",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White.copy(alpha = 0.85f),
                         )
                     }
                 },
