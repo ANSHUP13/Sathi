@@ -312,6 +312,7 @@ fun TalkToSaathiScreen(
     var listenRestartTick by remember { mutableIntStateOf(0) }
     var callDurationSeconds by remember { mutableIntStateOf(0) }
     var voiceNotice by remember { mutableStateOf<String?>(null) }
+    var livePartialText by remember { mutableStateOf("") }
     var pendingCallNumber by remember { mutableStateOf<String?>(null) }
 
     val callPermissionLauncher = rememberLauncherForActivityResult(
@@ -482,7 +483,7 @@ fun TalkToSaathiScreen(
         }
         val recognizer = speechRecognizer ?: return@LaunchedEffect
         // Brief pause after TTS finishes so speaker echo never triggers self-transcription
-        delay(450)
+        delay(220)
         if (isCallEnding || isTtsSpeaking || isMuted || state.isSendingTurn || state.transferDetails != null) {
             return@LaunchedEffect
         }
@@ -497,25 +498,27 @@ fun TalkToSaathiScreen(
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
 
-            override fun onEndOfSpeech() {
-                isListening = false
-            }
+            override fun onEndOfSpeech() {}
 
             override fun onError(error: Int) {
-                isListening = false
+                livePartialText = ""
                 if (!isCallEnding && !isMuted && !isTtsSpeaking && !state.isSendingTurn && state.transferDetails == null) {
                     if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        isListening = false
                         hasMicPermission = false
                         voiceNotice = "Microphone permission needed for live voice."
                     } else {
-                        // Automatically keep listening through pauses/no-match like a live phone call
-                        mainHandler.postDelayed({ listenRestartTick++ }, 450)
+                        val restartDelayMs = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 500L else 120L
+                        mainHandler.postDelayed({ listenRestartTick++ }, restartDelayMs)
                     }
+                } else {
+                    isListening = false
                 }
             }
 
             override fun onResults(results: Bundle?) {
                 isListening = false
+                livePartialText = ""
                 val spoken = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
@@ -526,16 +529,25 @@ fun TalkToSaathiScreen(
                 }
             }
 
-            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                if (!partial.isNullOrBlank()) {
+                    livePartialText = partial
+                }
+            }
+
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, state.language)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2200L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 15000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
         }
         isListening = true
         runCatching { recognizer.startListening(intent) }.onFailure {
@@ -823,6 +835,37 @@ fun TalkToSaathiScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(msg.text, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+            if (livePartialText.isNotBlank()) {
+                item(key = "live_partial_bubble") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(0.85f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            ),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                topStart = 18.dp,
+                                topEnd = 18.dp,
+                                bottomStart = 18.dp,
+                                bottomEnd = 4.dp,
+                            ),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    "You (speaking...)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(livePartialText, style = MaterialTheme.typography.bodyLarge)
+                            }
                         }
                     }
                 }
