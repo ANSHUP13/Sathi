@@ -281,3 +281,98 @@ async def test_voice_gateway_websocket_turn_and_urgent_escalation(
             )
         ).scalars().all()
         assert len(urgent) == 1
+
+
+async def test_proactive_checkin_checks_and_completes_routines_and_reminders(
+    client: AsyncClient,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+    monkeypatch,
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.infrastructure.ai.companion import CompanionTurnDecision, SaathiCompanionAgent
+    from app.infrastructure.database.models import RoutineCompletion
+
+    elder = await register_account(client, phone_e164="+919877777777", device_id="el-chk-1")
+    elder_id = elder["user"]["id"]
+    headers = {"Authorization": f"Bearer {elder['access_token']}"}
+    await client.put(
+        f"/api/v1/elders/{elder_id}/consents/ai_voice_calls",
+        headers=headers,
+        json={"granted": True, "version": "1.0"},
+    )
+
+    routine_resp = await client.post(
+        f"/api/v1/elders/{elder_id}/routines",
+        headers=headers,
+        json={"title": "Morning 20 min walk", "category": "walking"},
+    )
+    assert routine_resp.status_code == 201
+    routine_id = routine_resp.json()["id"]
+
+    rem_resp = await client.post(
+        f"/api/v1/elders/{elder_id}/health/reminders",
+        headers=headers,
+        json={
+            "reminder_type": "medication",
+            "title": "BP Tablet",
+            "scheduled_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+            "frequency": "once",
+            "source": "user",
+        },
+    )
+    assert rem_resp.status_code == 201
+    reminder_id = rem_resp.json()["id"]
+
+    start_resp = await client.post(
+        f"/api/v1/elders/{elder_id}/voice/companion/sessions",
+        headers=headers,
+        json={"language": "hi-IN", "session_mode": "proactive_checkin"},
+    )
+    assert start_resp.status_code == 201
+    greeting = start_resp.json()["greeting_text"]
+    assert "Morning 20 min walk" in greeting
+    assert "BP Tablet" in greeting
+    session_id = start_resp.json()["session_id"]
+
+    captured_context: dict = {}
+
+    async def fake_respond(self, *, system_prompt, history, user_utterance, language, elder_context):
+        captured_context.update(elder_context)
+        return CompanionTurnDecision(
+            reply_text="Bahut badhiya! Maine aapka Morning 20 min walk aur BP Tablet done mark kar diya hai.",
+            intent="reminder_query",
+            detected_language="hi-IN",
+            completed_reminder_ids=[reminder_id],
+            completed_routine_ids=[routine_id],
+        )
+
+    monkeypatch.setattr(SaathiCompanionAgent, "respond", fake_respond)
+
+    turn_resp = await client.post(
+        f"/api/v1/elders/{elder_id}/voice/companion/sessions/{session_id}/turns",
+        headers=headers,
+        json={"user_text": "Haan maine morning walk kar li aur BP tablet bhi le li", "language": "hi-IN"},
+    )
+    assert turn_resp.status_code == 200
+    body = turn_resp.json()
+    assert body["completed_reminder_ids"] == [reminder_id]
+    assert body["completed_routine_ids"] == [routine_id]
+    assert captured_context.get("session_mode") == "proactive_checkin"
+    assert any(rt["id"] == routine_id for rt in captured_context.get("pending_routines", []))
+
+    async with db_sessionmaker() as db:
+        completions = (
+            await db.execute(
+                select(RoutineCompletion).where(
+                    RoutineCompletion.routine_id == uuid.UUID(routine_id)
+                )
+            )
+        ).scalars().all()
+        assert len(completions) == 1
+        assert completions[0].status.value == "completed"
+
+    rem_list = await client.get(f"/api/v1/elders/{elder_id}/health/reminders", headers=headers)
+    assert rem_list.status_code == 200
+    matched = [r for r in rem_list.json()["items"] if r["id"] == reminder_id]
+    assert matched[0]["status"] == "completed"

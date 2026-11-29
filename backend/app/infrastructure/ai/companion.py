@@ -30,6 +30,7 @@ class CompanionTurnDecision:
     request_family_callback: bool = False
     reminder_request: dict[str, Any] | None = None
     completed_reminder_ids: list[str] = field(default_factory=list)
+    completed_routine_ids: list[str] = field(default_factory=list)
     tool_calls: list[LLMToolCall] = field(default_factory=list)
 
 
@@ -346,6 +347,7 @@ class SaathiCompanionAgent:
             request_family_callback=llm_decision.request_family_callback,
             reminder_request=llm_decision.reminder_request,
             completed_reminder_ids=llm_decision.completed_reminder_ids,
+            completed_routine_ids=llm_decision.completed_routine_ids,
             tool_calls=tool_calls,
         )
 
@@ -382,6 +384,12 @@ class SaathiCompanionAgent:
             "from `active_reminders` in elder_context (e.g. took medicine, ate food, drank water, finished walk), "
             'acknowledge it warmly and include their exact `id` strings in `"completed_reminder_ids": [string]` '
             "(otherwise `[]`).\n"
+            "9. If the elder says or acknowledges they have completed one or more daily routines "
+            "from `pending_routines` in elder_context (e.g. morning walk, hydration, yoga, medicine habit), "
+            'acknowledge it warmly and include their exact `id` strings in `"completed_routine_ids": [string]` '
+            "(otherwise `[]`).\n"
+            "10. If `session_mode` is `proactive_checkin` and there are still unchecked items in "
+            "`pending_routines` or `active_reminders`, gently ask the elder whether they have completed them yet.\n"
             "Respond ONLY with a JSON object:\n"
             '{"reply_text": string, "detected_language": string, '
             '"intent": "companionship|grievance_support|reminder_query|health_query|family_callback|emergency_transfer", '
@@ -389,7 +397,8 @@ class SaathiCompanionAgent:
             '"is_emergency": boolean, "urgency_level": "normal|urgent|critical", '
             '"detected_symptoms": [string], "grievance_summary": string|null, '
             '"transfer_reason": string|null, "request_family_callback": boolean, '
-            '"reminder_request": object|null, "completed_reminder_ids": [string]}.'
+            '"reminder_request": object|null, "completed_reminder_ids": [string], '
+            '"completed_routine_ids": [string]}.'
         )
 
     def _decision_from_dict(
@@ -440,6 +449,13 @@ class SaathiCompanionAgent:
                 if str(x).strip()
             ]
             if isinstance(data.get("completed_reminder_ids"), list)
+            else [],
+            completed_routine_ids=[
+                str(x).strip()
+                for x in (data.get("completed_routine_ids") or [])
+                if str(x).strip()
+            ]
+            if isinstance(data.get("completed_routine_ids"), list)
             else [],
             tool_calls=tool_calls,
         )

@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -27,6 +27,9 @@ from app.infrastructure.database.models import (
     ReminderSource,
     ReminderStatus,
     ReminderType,
+    Routine,
+    RoutineCompletion,
+    RoutineCompletionStatus,
     User,
     UserMemory,
     UserProfile,
@@ -73,6 +76,64 @@ async def _load_representative(
         "Human Representative",
         settings.human_representative_phone_e164,
     )
+
+
+def _resolve_elder_today(tz_name: str | None) -> date:
+    try:
+        tz = ZoneInfo(tz_name or "Asia/Kolkata")
+    except Exception:  # noqa: BLE001
+        tz = ZoneInfo("Asia/Kolkata")
+    return datetime.now(tz).date()
+
+
+async def _load_pending_routines_and_reminders(
+    db: AsyncSession,
+    elder_id: uuid.UUID,
+    tz_name: str | None,
+) -> tuple[list[Routine], list[HealthReminder], date]:
+    today_local = _resolve_elder_today(tz_name)
+    active_routines = list(
+        (
+            await db.execute(
+                select(Routine)
+                .where(Routine.elder_user_id == elder_id, Routine.is_active.is_(True))
+                .order_by(Routine.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    completed_today_ids = set(
+        (
+            await db.execute(
+                select(RoutineCompletion.routine_id).where(
+                    RoutineCompletion.elder_user_id == elder_id,
+                    RoutineCompletion.completion_date == today_local,
+                    RoutineCompletion.status == RoutineCompletionStatus.COMPLETED,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    pending_routines = [rt for rt in active_routines if rt.id not in completed_today_ids]
+
+    reminder_rows = list(
+        (
+            await db.execute(
+                select(HealthReminder)
+                .where(
+                    HealthReminder.elder_user_id == elder_id,
+                    HealthReminder.status == ReminderStatus.ACTIVE,
+                )
+                .order_by(HealthReminder.scheduled_at.asc())
+                .limit(5)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return pending_routines, reminder_rows, today_local
 
 
 async def _load_turn_events(db: AsyncSession, call_id: uuid.UUID) -> list[VoiceCallEvent]:
@@ -143,16 +204,43 @@ async def start_companion_session(
                 f"{reminder_title}. Have you taken care of this, and how are you feeling right now?"
             )
     elif session_mode == "proactive_checkin":
+        pending_routines, active_reminders, _ = await _load_pending_routines_and_reminders(
+            db, access.elder_id, profile.timezone if profile else None
+        )
+        routine_names = [rt.title for rt in pending_routines[:3]]
+        reminder_names = [rm.title for rm in active_reminders[:3]]
         if language.lower().startswith("hi"):
-            greeting = (
-                f"Namaste {display_name}! Main Saathi bol raha hoon, aapka haal-chaal poochhne ke liye call kiya hai. "
-                "Aapki tabiyat kaisi hai abhi? Aapne apni dawa li ki nahi, aur khana khaya ki nahi?"
-            )
+            parts = [
+                f"Namaste {display_name}! Main Saathi bol raha hoon, aapka haal-chaal poochhne ke liye call kiya hai.",
+                "Aapki tabiyat kaisi hai abhi?",
+            ]
+            if routine_names:
+                parts.append(
+                    f"Aaj aapka daily routine ({', '.join(routine_names)}) complete ho gaya kya?"
+                )
+            if reminder_names:
+                parts.append(
+                    f"Saath hi aapke pending reminders ({', '.join(reminder_names)}) mein se aapne kaunse poore kar liye hain?"
+                )
+            if not routine_names and not reminder_names:
+                parts.append("Aapne apni dawa li ki nahi, aur khana khaya ki nahi?")
+            greeting = " ".join(parts)
         else:
-            greeting = (
-                f"Namaste {display_name}! This is Saathi calling to check on you. "
-                "How are you feeling right now? Have you taken your medicine and had something to eat?"
-            )
+            parts = [
+                f"Namaste {display_name}! This is Saathi calling to check on you.",
+                "How are you feeling right now?",
+            ]
+            if routine_names:
+                parts.append(
+                    f"Have you completed your daily routine today ({', '.join(routine_names)})?"
+                )
+            if reminder_names:
+                parts.append(
+                    f"Also, for your pending reminders ({', '.join(reminder_names)}), have you taken care of them?"
+                )
+            if not routine_names and not reminder_names:
+                parts.append("Have you taken your medicine and had something to eat?")
+            greeting = " ".join(parts)
     elif language.lower().startswith("hi"):
         greeting = (
             f"Namaste {display_name}! Main Saathi hoon. Aap kaise hain? "
@@ -170,7 +258,11 @@ async def start_companion_session(
             from_status=None,
             to_status=CallStatus.IN_CONVERSATION,
             event_source="ai_companion_session",
-            payload_json={"actor_user_id": str(access.actor.user_id), "language": language},
+            payload_json={
+                "actor_user_id": str(access.actor.user_id),
+                "language": language,
+                "session_mode": session_mode,
+            },
         )
     )
     db.add(
@@ -217,20 +309,23 @@ async def submit_companion_turn(
             select(HealthProfile).where(HealthProfile.elder_user_id == access.elder_id)
         )
     ).scalar_one_or_none()
-    reminder_rows = list(
-        (
-            await db.execute(
-                select(HealthReminder)
-                .where(
-                    HealthReminder.elder_user_id == access.elder_id,
-                    HealthReminder.status == ReminderStatus.ACTIVE,
-                )
-                .order_by(HealthReminder.scheduled_at.asc())
-                .limit(5)
+    pending_routines, reminder_rows, today_local = await _load_pending_routines_and_reminders(
+        db, access.elder_id, profile.timezone if profile else None
+    )
+    session_ev = (
+        await db.execute(
+            select(VoiceCallEvent)
+            .where(
+                VoiceCallEvent.voice_call_id == call.id,
+                VoiceCallEvent.event_source == "ai_companion_session",
             )
+            .limit(1)
         )
-        .scalars()
-        .all()
+    ).scalar_one_or_none()
+    session_mode = (
+        str(session_ev.payload_json.get("session_mode") or "manual")
+        if session_ev and session_ev.payload_json
+        else "manual"
     )
 
     rep_name, rep_relationship, rep_phone = await _load_representative(db, access.elder_id)
@@ -244,6 +339,7 @@ async def submit_companion_turn(
         "display_name": bundle.display_name,
         "preferred_name": bundle.preferred_name,
         "language": language,
+        "session_mode": session_mode,
         "age": prefs.get("age"),
         "education": prefs.get("education"),
         "living_situation": prefs.get("living_situation"),
@@ -258,6 +354,10 @@ async def submit_companion_turn(
         "active_reminders": [
             {"id": str(r.id), "title": r.title, "reminder_type": r.reminder_type.value}
             for r in reminder_rows
+        ],
+        "pending_routines": [
+            {"id": str(rt.id), "title": rt.title, "category": rt.category.value}
+            for rt in pending_routines
         ],
         "memories": bundle.memories,
     }
@@ -555,6 +655,29 @@ async def submit_companion_turn(
                     rem.title,
                     rid,
                 )
+        completed_routine_ids: list[str] = []
+        if decision.completed_routine_ids:
+            routines_by_id = {str(rt.id): rt for rt in pending_routines}
+            for rtid in decision.completed_routine_ids:
+                routine = routines_by_id.get(rtid)
+                if routine is None:
+                    continue
+                db.add(
+                    RoutineCompletion(
+                        routine_id=routine.id,
+                        elder_user_id=access.elder_id,
+                        completion_date=today_local,
+                        status=RoutineCompletionStatus.COMPLETED,
+                        note="Completed via Saathi check-in call",
+                    )
+                )
+                completed_routine_ids.append(rtid)
+                logger.info(
+                    "Voice-confirmed routine completed for elder %s: %s (%s)",
+                    access.elder_id,
+                    routine.title,
+                    rtid,
+                )
         await db.commit()
         action = "CONTINUE"
 
@@ -572,6 +695,7 @@ async def submit_companion_turn(
         detected_symptoms=decision.detected_symptoms,
         transfer_details=transfer_details,
         completed_reminder_ids=locals().get("completed_reminder_ids", []),
+        completed_routine_ids=locals().get("completed_routine_ids", []),
     )
 
 
