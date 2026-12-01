@@ -79,7 +79,7 @@ def create_app() -> FastAPI:
 </head>
 <body>
   <h1>Saathi (साथी) — Privacy Policy</h1>
-  <p class="meta">Effective Date: November 2026 &bull; App Package: <code>com.saathi.app</code></p>
+  <p class="meta">Effective Date: November 2026 &bull; App Package: <code>com.anshuman.saathi</code></p>
   <p>Saathi is an elder-care companion and family care coordination app. We respect your privacy and handle personal and health-related information with care.</p>
 
   <h2>1. Information We Collect</h2>

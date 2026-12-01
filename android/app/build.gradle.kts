@@ -22,7 +22,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.saathi.app"
+        applicationId = "com.anshuman.saathi"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
